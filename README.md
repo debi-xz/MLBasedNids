@@ -46,7 +46,7 @@ The system is organized into four decoupled architectural layers:
                                         |
 +-----------------------------------------------------------------------------------+
 | DATA LAYER                                                                        |
-| - SQLite Database (nids.db): Users, Incidents, Mitigations, ISO Evaluations       |
+| - SQLite Database (nids.db): Users, Incidents, Mitigations, System Audit Logs       |
 | - Public Benchmark Datasets: data/unsw_nb15_sample.csv, data/cicids2017_sample.csv|
 | - Serialized Models: models/random_forest_nids.joblib, models/scaler.joblib       |
 +-----------------------------------------------------------------------------------+
@@ -102,19 +102,6 @@ Empirically benchmarks algorithms on UNSW-NB15 and CICIDS2017 splits:
 - Computes **Accuracy**, **Precision**, **Recall**, **F1-Score**, and **ROC-AUC**.
 - Visualizes interactive **Confusion Matrices** (TN, FP, FN, TP).
 - Compares Random Forest against Decision Tree and Extra Trees.
-
-### 6. ISO/IEC 25010:2023 System Quality & Usability Assessment
-Evaluates the software product across all 9 quality characteristics defined in the revised 2023 standard:
-1. **Functional Suitability:** Completeness and correctness of detection and mitigation.
-2. **Performance Efficiency:** Sub-millisecond latency and low resource consumption.
-3. **Compatibility:** Interoperability with Scapy, Npcap, Windows, Linux, and Cisco.
-4. **Interaction Capability (Usability):** Intuitive SOC web dashboard and actionable alert formatting.
-5. **Reliability:** Fault tolerance and automatic expired flow cleanup.
-6. **Security:** Role-based access control (Admin / Analyst), hashed credentials, non-repudiation logs.
-7. **Maintainability:** Modular architecture and simple retraining workflow.
-8. **Flexibility:** Scalability across lab setups and perimeter nodes.
-9. **Safety:** Minimization of false positive operational disruptions.
-Features an interactive **Radar Chart** and an exportable JSON audit report.
 
 ---
 
@@ -181,7 +168,7 @@ Open your browser to: **http://127.0.0.1:5000** (or your detected host LAN IP).
 | Role | Default Username | Default Password | Permissions |
 |------|------------------|------------------|-------------|
 | **Administrator** | `admin` | `admin123` | Full control: start/stop live sniffer, execute mitigation firewall blocks, retrain models |
-| **Security Analyst** | `analyst` | `analyst123` | Read-only access: view dashboard, inspect flows, view alerts, submit ISO reviews |
+| **Security Analyst** | `analyst` | `analyst123` | Read-only access: view dashboard, inspect flows, view alerts, inspect benchmarks |
 
 ### 🔄 Change Username & Password
 Both **Administrators** and **Security Analysts** can update their credentials at any time:
@@ -236,8 +223,8 @@ MLBasedNids/
 │
 ├── database/                      # Data layer & storage
 │   ├── db.py                      # SQLite connector and schema definitions
-│   ├── models.py                  # User, Incident, Mitigation, and ISO models
-│   └── seed_data.py               # Seed accounts & expert reviews
+│   ├── models.py                  # User, Incident, Mitigation, and SystemLog models
+│   └── seed_data.py               # Default admin/analyst account seeding
 │
 ├── routes/                        # Application Layer REST APIs & Routers
 │   ├── auth_routes.py             # Login, session management, role verification

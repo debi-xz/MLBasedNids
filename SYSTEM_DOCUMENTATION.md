@@ -34,8 +34,7 @@
      - 4.2.5 [Mitigation & Defense Orchestration Console (`/mitigation`)](#425-mitigation--defense-orchestration-console-mitigation)
      - 4.2.6 [Incident Containment & Firewall Execution Modal](#426-incident-containment--firewall-execution-modal)
      - 4.2.7 [Machine Learning Benchmarks & Model Evaluation (`/evaluation`)](#427-machine-learning-benchmarks--model-evaluation-evaluation)
-     - 4.2.8 [ISO/IEC 25010:2023 Software Quality Evaluation (`/iso25010`)](#428-isoiec-250102023-software-quality-evaluation-iso25010)
-     - 4.2.9 [Operator Profile & Credential Management (`/profile`)](#429-operator-profile--credential-management-profile)
+     - 4.2.8 [Operator Profile & Credential Management (`/profile`)](#428-operator-profile--credential-management-profile)
 5. [Complete Master Reference of Every Button, Control, and Modal](#5-complete-master-reference-of-every-button-control-and-modal)
 6. [Attack Taxonomy & Public Benchmark Dataset Mapping](#6-attack-taxonomy--public-benchmark-dataset-mapping)
 7. [Deployment, Driver Prerequisites & Operational Workflows](#7-deployment-driver-prerequisites--operational-workflows)
@@ -101,7 +100,7 @@ The system architecture decouples network capture, stream reconstruction, ML inf
 │ - Host supervisor & LAN IP badge │ │ - Live Chart.js throughput streams     │
 │ - Session supervisor & 30s lock  │ │ - Real-time threat containment modal   │
 │ - Analyst account cap (max 5)    │ │ - Model benchmark & evaluation suite   │
-│ - Audit log CSV export engine    │ │ - ISO/IEC 25010 radar review dashboard │
+│ - Audit log CSV export engine    │ │ - Operator profile & credential store  │
 └──────────────────────────────────┘ └────────────────────────────────────────┘
 ```
 
@@ -378,7 +377,7 @@ Located directly below the title bar, these four stat cards provide high-level h
 - **Elements & Controls:**
   - **Brand Logo & Title:** Shield radar logo with link to `/dashboard`.
   - **Mobile Hamburger Toggle (`#mobile-nav-toggle`):** Expands or collapses the navigation menu on mobile viewports ($\le 992\text{px}$).
-  - **Navigation Links:** Direct links to `Dashboard`, `Traffic Monitor`, `Mitigation`, `Evaluation`, and `ISO 25010 Review`.
+  - **Navigation Links:** Direct links to `Dashboard`, `Traffic Monitor`, `Mitigation`, and `Evaluation`.
   - **Live Sniffer Indicator (`#live-indicator-container`):** Displays a pulsing green dot when live sniffing is active, a static dot when idle, and a warning if offline.
   - **User Profile Pill (`.user-profile-btn`):** Displays username and role badge (`ADMIN` or `ANALYST`) and links to `/profile`.
   - **Log Out Button (`.user-logout-btn`):** Red button that clears the session cookie and immediately releases the user's active session slot.
@@ -438,24 +437,7 @@ Located directly below the title bar, these four stat cards provide high-level h
   - **Binary Confusion Matrix:** 2x2 visual heatmap detailing True Positives (TP), True Negatives (TN), False Positives (FP), and False Negatives (FN).
   - **ROC & Precision-Recall Curves:** Visualizations demonstrating class separability and precision-recall trade-offs.
 
-#### 4.2.8 ISO/IEC 25010:2023 Software Quality Evaluation (`/iso25010`)
-- **What It Does:** Implements a standardized software product quality evaluation based on the international standard **ISO/IEC 25010:2023**.
-- **The 9 Evaluated Quality Characteristics:**
-  1. **Functional Suitability:** Completeness, correctness, and appropriateness of intrusion detection functions.
-  2. **Performance Efficiency:** Sub-millisecond latency, line-rate throughput, and minimal CPU/memory utilization.
-  3. **Compatibility:** Coexistence with host firewalls and cross-platform rule generation.
-  4. **Interaction Capability:** Usability, aesthetics, clarity of dashboards, and accessibility of controls.
-  5. **Reliability:** Fault tolerance, sniffer ring buffer stability, and graceful exception handling.
-  6. **Security:** Role-based access control, PBKDF2 hashing, single-device session locking, and 30-second lockout enforcement.
-  7. **Maintainability:** Modularity of decoupled capture, flow, and ML inference components.
-  8. **Flexibility:** Adaptability to different network topologies and dataset retraining.
-  9. **Safety:** Prevention of unauthorized firewall modifications and graceful shutdown checks.
-- **Controls & Features:**
-  - **Expert Evaluator Form:** Numeric rating inputs (1.0 to 5.0) and feedback commentary field.
-  - **`Submit ISO Evaluation` Button:** Validates and commits the evaluation to the SQLite `iso25010_evaluations` database.
-  - **Interactive Radar Chart:** Real-time Chart.js radar polygon chart displaying aggregated mean scores across all submissions.
-
-#### 4.2.9 Operator Profile & Credential Management (`/profile`)
+#### 4.2.8 Operator Profile & Credential Management (`/profile`)
 - **What It Does:** Allows operators to inspect their account metadata and securely update their username and password.
 - **Components & Buttons:**
   - **Account Profile Card:** Displays User ID, Username, Role badge, and Creation Timestamp.
@@ -513,7 +495,6 @@ The following exhaustive master table details every button, interactive control,
 | **`Close Modal (✕)`** | Incident Containment Modal | Any | Dismisses incident detail view | Hides modal overlay via JavaScript | Always enabled |
 | **`Inject & Analyze Flows`**| Web Traffic Workbench | Any | Injects custom burst counts and scenario combinations | Dispatches custom simulation parameters to `/api/simulate` and updates tables | Always enabled |
 | **`Retrain & Re-evaluate`** | Web Evaluation Page | **Admin** | Retrains ML model when new dataset samples are added | Triggers backend model retraining pipeline, updates serialized `joblib` models, updates benchmarks | Admin only |
-| **`Submit ISO Review`** | Web ISO 25010 Page | Any | Commits formal software quality evaluation | Validates numeric scores (1-5), saves evaluation to SQLite, updates radar chart | Always enabled |
 | **`Update Username`** | Web Profile Page | Any | Allows operator to change their display handle | Verifies current password, updates username in database, refreshes session | Always enabled |
 | **`Update Password`** | Web Profile Page | Any | Enforces password rotation and credential updates | Verifies current password, checks minimum 6 chars, re-hashes with PBKDF2/SHA-256 | Always enabled |
 
