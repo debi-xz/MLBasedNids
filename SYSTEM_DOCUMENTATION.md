@@ -33,8 +33,7 @@
      - 4.2.4 [Traffic Monitor & Deep Flow Inspector (`/traffic`)](#424-traffic-monitor--deep-flow-inspector-traffic)
      - 4.2.5 [Mitigation & Defense Orchestration Console (`/mitigation`)](#425-mitigation--defense-orchestration-console-mitigation)
      - 4.2.6 [Incident Containment & Firewall Execution Modal](#426-incident-containment--firewall-execution-modal)
-     - 4.2.7 [Machine Learning Benchmarks & Model Evaluation (`/evaluation`)](#427-machine-learning-benchmarks--model-evaluation-evaluation)
-     - 4.2.8 [Operator Profile & Credential Management (`/profile`)](#428-operator-profile--credential-management-profile)
+     - 4.2.7 [Operator Profile & Credential Management (`/profile`)](#427-operator-profile--credential-management-profile)
 5. [Complete Master Reference of Every Button, Control, and Modal](#5-complete-master-reference-of-every-button-control-and-modal)
 6. [Attack Taxonomy & Public Benchmark Dataset Mapping](#6-attack-taxonomy--public-benchmark-dataset-mapping)
 7. [Deployment, Driver Prerequisites & Operational Workflows](#7-deployment-driver-prerequisites--operational-workflows)
@@ -99,7 +98,7 @@ The system architecture decouples network capture, stream reconstruction, ML inf
 │ - WinForms MLBasedNids.exe (C#)  │ │ - Flask WSGI Application (Python 3.11) │
 │ - Host supervisor & LAN IP badge │ │ - Live Chart.js throughput streams     │
 │ - Session supervisor & 30s lock  │ │ - Real-time threat containment modal   │
-│ - Analyst account cap (max 5)    │ │ - Model benchmark & evaluation suite   │
+│ - Analyst account cap (max 5)    │ │ - Live packet & 5-tuple flow inspector │
 │ - Audit log CSV export engine    │ │ - Operator profile & credential store  │
 └──────────────────────────────────┘ └────────────────────────────────────────┘
 ```
@@ -377,7 +376,7 @@ Located directly below the title bar, these four stat cards provide high-level h
 - **Elements & Controls:**
   - **Brand Logo & Title:** Shield radar logo with link to `/dashboard`.
   - **Mobile Hamburger Toggle (`#mobile-nav-toggle`):** Expands or collapses the navigation menu on mobile viewports ($\le 992\text{px}$).
-  - **Navigation Links:** Direct links to `Dashboard`, `Traffic Monitor`, `Mitigation`, and `Evaluation`.
+  - **Navigation Links:** Direct links to `Dashboard`, `Traffic Monitor`, and `Mitigation & Action`.
   - **Live Sniffer Indicator (`#live-indicator-container`):** Displays a pulsing green dot when live sniffing is active, a static dot when idle, and a warning if offline.
   - **User Profile Pill (`.user-profile-btn`):** Displays username and role badge (`ADMIN` or `ANALYST`) and links to `/profile`.
   - **Log Out Button (`.user-logout-btn`):** Red button that clears the session cookie and immediately releases the user's active session slot.
@@ -428,16 +427,7 @@ Located directly below the title bar, these four stat cards provide high-level h
   - **`Execute Firewall Block Rule` Button (Admin Only):** Directly executes the `netsh` rule on the local host firewall, marks the incident as `Mitigated`, and logs the containment to the audit trail.
   - **`Close (✕)` Button:** Dismisses the modal overlay.
 
-#### 4.2.7 Machine Learning Benchmarks & Model Evaluation (`/evaluation`)
-- **What It Does:** Provides empirical benchmarking, algorithmic validation, and model retraining controls.
-- **Components & Controls:**
-  - **Top Metric Cards:** Random Forest Accuracy (~99.8%), Precision/Recall/F1-Score, Inference Latency (~0.04 ms), and ROC-AUC Score.
-  - **Algorithm Benchmark Comparison Table:** Benchmarks Random Forest against Decision Tree (CART) and Extra Trees across accuracy, latency, training time, and memory usage.
-  - **`Retrain & Re-evaluate` Button (Admin Only):** Triggers an automated retraining pipeline on `data/unsw_nb15_sample.csv` and `data/cicids2017_sample.csv`, serializes new `joblib` artifacts, and refreshes metrics.
-  - **Binary Confusion Matrix:** 2x2 visual heatmap detailing True Positives (TP), True Negatives (TN), False Positives (FP), and False Negatives (FN).
-  - **ROC & Precision-Recall Curves:** Visualizations demonstrating class separability and precision-recall trade-offs.
-
-#### 4.2.8 Operator Profile & Credential Management (`/profile`)
+#### 4.2.7 Operator Profile & Credential Management (`/profile`)
 - **What It Does:** Allows operators to inspect their account metadata and securely update their username and password.
 - **Components & Buttons:**
   - **Account Profile Card:** Displays User ID, Username, Role badge, and Creation Timestamp.
@@ -494,7 +484,6 @@ The following exhaustive master table details every button, interactive control,
 | **`Execute Block Rule`** | Incident Containment Modal | **Admin** | Executes firewall containment directly on local operating system | Runs `netsh advfirewall` command on host, marks incident as Mitigated, logs to audit trail | Admin only |
 | **`Close Modal (✕)`** | Incident Containment Modal | Any | Dismisses incident detail view | Hides modal overlay via JavaScript | Always enabled |
 | **`Inject & Analyze Flows`**| Web Traffic Workbench | Any | Injects custom burst counts and scenario combinations | Dispatches custom simulation parameters to `/api/simulate` and updates tables | Always enabled |
-| **`Retrain & Re-evaluate`** | Web Evaluation Page | **Admin** | Retrains ML model when new dataset samples are added | Triggers backend model retraining pipeline, updates serialized `joblib` models, updates benchmarks | Admin only |
 | **`Update Username`** | Web Profile Page | Any | Allows operator to change their display handle | Verifies current password, updates username in database, refreshes session | Always enabled |
 | **`Update Password`** | Web Profile Page | Any | Enforces password rotation and credential updates | Verifies current password, checks minimum 6 chars, re-hashes with PBKDF2/SHA-256 | Always enabled |
 

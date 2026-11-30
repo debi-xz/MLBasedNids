@@ -9,7 +9,6 @@ from core.session_manager import ActiveSessionManager
 from routes.auth_routes import auth_bp, login_required
 from routes.api_routes import api_bp
 from routes.mitigation_routes import mitigation_bp
-from routes.evaluation_routes import evaluation_bp
 from routes.control_panel_routes import control_bp
 
 def create_app():
@@ -20,7 +19,6 @@ def create_app():
     app.register_blueprint(auth_bp)
     app.register_blueprint(api_bp)
     app.register_blueprint(mitigation_bp)
-    app.register_blueprint(evaluation_bp)
     app.register_blueprint(control_bp)
 
     @app.before_request

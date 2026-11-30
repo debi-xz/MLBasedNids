@@ -18,7 +18,6 @@ The system is organized into four decoupled architectural layers:
 | - Real-Time Incident Dashboard (Throughput Charts, Live Alert Feeds)              |
 | - Traffic Monitor & Flow Inspector (Raw Packets, Extracted 5-Tuples)              |
 | - Mitigation & Action Console (Windows Netsh, Linux Iptables, Cisco ACL Generator)|
-| - Benchmark Evaluation Panel (Confusion Matrix, Precision, Recall, F1-Score)      |
 +-----------------------------------------------------------------------------------+
                                         | REST APIs & Polling (1.5s)
 +-----------------------------------------------------------------------------------+
@@ -96,12 +95,6 @@ Allows testing and demonstration of the complete end-to-end detection pipeline w
 4. **SSH Brute Force:** Rapid dictionary authentication connection attempts on port 22.
 5. **Web Attack:** SQL Injection (`' UNION SELECT ...`) and XSS script payloads in HTTP requests.
 6. **Botnet C2 Beaconing:** Regular periodic heartbeat beacons to command-and-control servers.
-
-### 5. Benchmark Performance Evaluation Module
-Empirically benchmarks algorithms on UNSW-NB15 and CICIDS2017 splits:
-- Computes **Accuracy**, **Precision**, **Recall**, **F1-Score**, and **ROC-AUC**.
-- Visualizes interactive **Confusion Matrices** (TN, FP, FN, TP).
-- Compares Random Forest against Decision Tree and Extra Trees.
 
 ---
 
@@ -215,7 +208,7 @@ MLBasedNids/
 │   ├── auth_routes.py             # Login, session management, role verification
 │   ├── api_routes.py              # Telemetry stats, sniffer control, simulation
 │   ├── mitigation_routes.py       # Mitigation console & firewall execution
-│   └── evaluation_routes.py       # Benchmarks & retraining endpoints
+│   └── control_panel_routes.py    # Desktop control panel supervisor APIs
 │
 ├── templates/                     # Client Layer Web Templates
 │   ├── base.html                  # Main layout with navigation and live indicator
@@ -223,7 +216,7 @@ MLBasedNids/
 │   ├── dashboard.html             # Real-time incident dashboard & alert feed
 │   ├── traffic_monitor.html       # Raw packet & flow inspector + simulator
 │   ├── mitigation.html            # Action and recommendation console
-│   └── evaluation.html            # UNSW-NB15 & CICIDS2017 benchmark evaluation
+│   └── profile.html               # Account & credential settings
 │
 ├── static/                        # Client Layer Assets
 │   ├── css/style.css              # Cyber-defense responsive dark UI
