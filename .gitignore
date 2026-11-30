@@ -1,0 +1,30 @@
+# Python cache & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local SQLite database (auto-generated fresh on each machine)
+database/*.db
+database/*.db-journal
+database/*.db-wal
+database/*.db-shm
+
+# Compiled release binaries (upload these as GitHub Release assets instead)
+Setup_MLBasedNIDS.exe
+MLBasedNIDS_Package.zip
+MLBasedNids.exe
+installer/payload.b64
+installer/payload.zip
+
+# Local shortcuts & logs
+*.lnk
+*.log
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

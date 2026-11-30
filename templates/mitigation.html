@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+
+{% block title %}Action & Recommendation Console - ML-Based NIDS{% endblock %}
+
+{% block content %}
+<div class="metrics-grid">
+  <div class="metric-card accent-red">
+    <div class="metric-title">Active Threats</div>
+    <div class="metric-value">{{ incidents|selectattr('status', 'equalto', 'Active')|list|length }}</div>
+    <div class="metric-subtitle">Requiring containment</div>
+  </div>
+
+  <div class="metric-card accent-green">
+    <div class="metric-title">Mitigated Incidents</div>
+    <div class="metric-value">{{ incidents|selectattr('status', 'equalto', 'Mitigated')|list|length }}</div>
+    <div class="metric-subtitle">Audit logged in database</div>
+  </div>
+
+  <div class="metric-card accent-cyan">
+    <div class="metric-title">Mitigation Rules</div>
+    <div class="metric-value">{{ rule_matrix|length }}</div>
+    <div class="metric-subtitle">Defense-in-depth matrix</div>
+  </div>
+
+  <div class="metric-card accent-amber">
+    <div class="metric-title">Containment Modes</div>
+    <div class="metric-value">3 Platforms</div>
+    <div class="metric-subtitle">Linux, Windows, Cisco</div>
+  </div>
+</div>
+
+<!-- Active Incidents Table -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+      Security Incidents &amp; Action Dispatcher
+    </div>
+    <span style="font-size: 0.75rem; color: var(--text-dim);">Live Database Records</span>
+  </div>
+  <div class="card-body" style="padding: 0;">
+    <div class="table-responsive">
+      <table class="nids-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Timestamp</th>
+            <th>Attacker IP</th>
+            <th>Target IP:Port</th>
+            <th>Threat Type</th>
+            <th>Severity</th>
+            <th>Status</th>
+            <th>Mitigation Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inc in incidents %}
+          <tr>
+            <td>#{{ inc.id }}</td>
+            <td style="font-family: var(--font-mono); font-size: 0.78rem;">{{ inc.timestamp }}</td>
+            <td style="color: var(--accent-red); font-weight: 600;">{{ inc.src_ip }}</td>
+            <td>{{ inc.dst_ip }}:{{ inc.dst_port }}</td>
+            <td><strong>{{ inc.predicted_label }}</strong></td>
+            <td>
+              <span class="badge badge-{{ inc.severity|lower }}">{{ inc.severity }}</span>
+            </td>
+            <td>
+              {% if inc.status == 'Mitigated' %}
+              <span class="badge badge-info">MITIGATED</span>
+              {% else %}
+              <span class="badge badge-critical">{{ inc.status }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <button class="btn btn-secondary btn-sm" onclick="showMitigationDetail({{ inc.id }})">
+                Inspect Plan
+              </button>
+              {% if user_role == 'admin' and inc.status != 'Mitigated' %}
+              <button class="btn btn-danger btn-sm" onclick="applyQuickMitigation({{ inc.id }}, 'windows_netsh')">
+                Block IP
+              </button>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="8" style="text-align: center; color: var(--text-dim); padding: 2rem;">
+              No incidents logged yet. Trigger simulated attacks from the Traffic Monitor to populate.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Rule Matrix Reference Breakdown -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+      Security Mitigation Rule Matrix (Defense-in-Depth)
+    </div>
+  </div>
+  <div class="card-body">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;">
+      {% for category, details in rule_matrix.items() %}
+      <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem;">
+        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 0.5rem;">
+          <h4 style="color: #fff; font-size: 0.95rem;">{{ category }}</h4>
+          <span class="badge badge-{{ details.severity|lower }}">{{ details.severity }}</span>
+        </div>
+        <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.5rem;">
+          {{ details.cwe_id }} &bull; Risk Score: <strong>{{ details.risk_score }}/10</strong>
+        </div>
+        <p style="font-size: 0.8rem; color: var(--text-dim); margin-bottom: 0.75rem;">
+          {{ details.objective }}
+        </p>
+
+        <div style="font-size: 0.78rem; font-weight: 600; color: var(--accent-cyan); margin-bottom: 0.3rem;">
+          Containment Instructions:
+        </div>
+        <ul style="padding-left: 1.2rem; font-size: 0.76rem; color: var(--text-muted); margin-bottom: 0.75rem; line-height: 1.4;">
+          {% for step in details.steps %}
+          <li>{{ step }}</li>
+          {% endfor %}
+        </ul>
+
+        <div style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.3rem;">Windows Defender Firewall:</div>
+        <div class="code-block" style="font-size: 0.72rem; padding: 0.4rem; margin-bottom: 0.5rem;">
+          {{ details.firewall_rules.windows_netsh.format(src_ip='<IP>', dst_ip='<TARGET>', src_port='<PORT>', dst_port='<PORT>') }}
+        </div>
+
+        <div style="font-size: 0.75rem; color: var(--text-dim); margin-bottom: 0.3rem;">Linux iptables:</div>
+        <div class="code-block" style="font-size: 0.72rem; padding: 0.4rem;">
+          {{ details.firewall_rules.linux_iptables.format(src_ip='<IP>', dst_ip='<TARGET>', src_port='<PORT>', dst_port='<PORT>') }}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- Mitigation Audit Trail History -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+      Mitigation Execution Audit Trail
+    </div>
+    <span style="font-size: 0.75rem; color: var(--text-dim);">Non-repudiation log</span>
+  </div>
+  <div class="card-body" style="padding: 0;">
+    <div class="table-responsive">
+      <table class="nids-table">
+        <thead>
+          <tr>
+            <th>Action ID</th>
+            <th>Timestamp</th>
+            <th>Incident Ref</th>
+            <th>Target</th>
+            <th>Platform Command Executed</th>
+            <th>Operator</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="audit-trail-tbody">
+          {% for act in history %}
+          <tr>
+            <td>#{{ act.id }}</td>
+            <td style="font-family: var(--font-mono); font-size: 0.78rem;">{{ act.timestamp }}</td>
+            <td>#{{ act.incident_id }} ({{ act.predicted_label }})</td>
+            <td style="color: var(--accent-red); font-weight: 600;">{{ act.target }}</td>
+            <td style="font-family: var(--font-mono); font-size: 0.75rem; color: #38bdf8;">{{ act.command_syntax }}</td>
+            <td><strong>{{ act.executed_by }}</strong></td>
+            <td><span class="badge badge-info">{{ act.status }}</span></td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 2rem;">
+              No mitigation actions have been executed yet.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/mitigation.js') }}"></script>
+{% endblock %}
+

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Authentication - ML-Based Network Intrusion Detection System</title>
+  <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <style>
+    .login-container {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+    .login-card {
+      background: #272b30;
+      border: 1px solid var(--border-color);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      border-radius: 8px;
+      width: 100%;
+      max-width: 440px;
+      padding: 2.25rem;
+      transition: all 0.2s ease;
+    }
+    .login-header {
+      text-align: center;
+      margin-bottom: 1.75rem;
+    }
+    .demo-creds {
+      background: #1e2226;
+      border: 1px dashed var(--border-color);
+      border-radius: 6px;
+      padding: 0.85rem;
+      margin-top: 1.5rem;
+      font-size: 0.8rem;
+    }
+    .demo-creds-title {
+      font-weight: 700;
+      color: var(--accent-green);
+      margin-bottom: 0.4rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .demo-btn-row {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+    }
+    @media (max-width: 480px) {
+      .login-container {
+        padding: 1rem 0.75rem;
+      }
+      .login-card {
+        padding: 1.5rem 1.15rem;
+        border-radius: 6px;
+      }
+      .login-header h1 {
+        font-size: 1.2rem !important;
+      }
+      .demo-btn-row {
+        flex-direction: column;
+      }
+      .demo-btn-row .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="login-container">
+    <div class="login-card">
+      <div class="login-header">
+        <img src="{{ url_for('static', filename='img/logo.png') }}" alt="ML-NIDS Logo" style="width: 76px; height: 76px; border-radius: 16px; margin-bottom: 0.75rem; box-shadow: 0 4px 20px rgba(72, 148, 82, 0.4); border: 1px solid rgba(72, 148, 82, 0.3);">
+        <h1 style="font-size: 1.35rem; font-weight: 700; color: #fff;">ML-Based NIDS Portal</h1>
+        <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.25rem;">
+          Lightweight Real-Time Network Threat Classification
+        </p>
+      </div>
+
+      {% if notice %}
+      <div id="loginNoticeBanner" style="background: rgba(224, 159, 62, 0.18); border: 1px solid rgba(224, 159, 62, 0.45); color: #fcd34d; padding: 0.75rem 0.9rem; border-radius: 6px; font-size: 0.85rem; margin-bottom: 1.25rem; font-weight: 500; display: flex; align-items: center; gap: 0.5rem; line-height: 1.4;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink: 0;"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+        <span>{{ notice }}</span>
+      </div>
+      {% endif %}
+
+      {% if error %}
+      <div id="loginErrorBanner" style="background: #dc3545; color: #ffffff; padding: 0.65rem 0.9rem; border-radius: 4px; font-size: 0.85rem; margin-bottom: 1.25rem; font-weight: 500;">
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <form method="POST" action="{{ url_for('auth.login') }}">
+        <div class="form-group">
+          <label class="form-label" for="username">Username</label>
+          <input type="text" id="username" name="username" class="form-control" placeholder="Enter username" required autofocus>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 1.5rem;">
+          <label class="form-label" for="password">Password</label>
+          <input type="password" id="password" name="password" class="form-control" placeholder="Enter password" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.75rem; font-size: 0.95rem;">
+          Sign In to Security Operations Console
+        </button>
+      </form>
+
+      <div class="demo-creds">
+        <div class="demo-creds-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+          Quick Demo Credentials
+        </div>
+        <div class="demo-btn-row">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="setCreds('admin', 'admin123')">
+            Admin (Full Control)
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="setCreds('analyst', 'analyst123')">
+            Analyst (Read Only)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function setCreds(user, pass) {
+      document.getElementById('username').value = user;
+      document.getElementById('password').value = pass;
+    }
+
+    // Dynamic live countdown for administrative termination 30-second security timeout
+    (function initTimeoutCountdown() {
+      const banners = [
+        document.getElementById('loginNoticeBanner'),
+        document.getElementById('loginErrorBanner')
+      ];
+      banners.forEach(function(banner) {
+        if (!banner) return;
+        const textElem = banner.querySelector('span') || banner;
+        const raw = textElem.textContent || '';
+        const match = raw.match(/(\d+)\s*(?:more\s*)?second\(s\)/i);
+        if (match) {
+          let remaining = parseInt(match[1], 10);
+          if (remaining > 0) {
+            const timer = setInterval(function() {
+              remaining--;
+              if (remaining > 0) {
+                textElem.textContent = textElem.textContent.replace(/\d+\s*(?:more\s*)?second\(s\)/i, remaining + ' second(s)');
+              } else {
+                clearInterval(timer);
+                textElem.textContent = textElem.textContent.replace(/(?:wait\s*)?\d+\s*(?:more\s*)?second\(s\)(?:\s*before logging in again)?/i, 'Timeout expired. You may now log in.')
+                                                           .replace(/You cannot log in for \d+ more second\(s\)\.\s*Please wait\./i, 'Security timeout completed. You may now log in.');
+              }
+            }, 1000);
+          }
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
+

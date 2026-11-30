@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block title %}Traffic Monitor & Flow Inspector - ML-Based NIDS{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <div class="card-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+      Live Traffic Simulation &amp; Ingestion Workbench
+    </div>
+    <span class="live-indicator"><span class="pulse-dot"></span> SCAPY EXTRACTOR ACTIVE</span>
+  </div>
+  <div class="card-body">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; align-items: end;">
+      <div class="form-group" style="margin-bottom: 0;">
+        <label class="form-label">Simulate Network Scenario</label>
+        <select id="sim-scenario-select" class="form-control">
+          <option value="Normal">Benign Web / DNS Traffic (Normal)</option>
+          <option value="DoS / DDoS">DoS SYN Flood Attack (High PPS)</option>
+          <option value="PortScan">PortScan Reconnaissance Sweep</option>
+          <option value="Brute Force">SSH Credential Brute Force</option>
+          <option value="Web Attack">Web Application Injection (SQLi/XSS)</option>
+          <option value="Botnet">Botnet C2 Beaconing (Regular Heartbeat)</option>
+        </select>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 0;">
+        <label class="form-label">Flow Multiplier (Bursts)</label>
+        <input type="number" id="sim-burst-count" class="form-control" value="2" min="1" max="25">
+      </div>
+
+      <div>
+        <button class="btn btn-primary" style="width: 100%;" onclick="executeCustomSimulation()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          Inject &amp; Analyze Flows
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="grid-equal-2">
+  <!-- Raw Packets Feed -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+        Raw Intercepted Packets (Scapy Sniffer Stream)
+      </div>
+      <span style="font-size: 0.75rem; color: var(--text-dim);" id="packet-count-badge">0 packets</span>
+    </div>
+    <div class="card-body" style="padding: 0; max-height: 480px; overflow-y: auto;">
+      <div class="table-responsive">
+        <table class="nids-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Proto</th>
+              <th>Source</th>
+              <th>Destination</th>
+              <th>Bytes</th>
+            </tr>
+          </thead>
+          <tbody id="raw-packets-tbody">
+            <tr>
+              <td colspan="5" style="text-align: center; color: var(--text-dim); padding: 2rem;">
+                Waiting for packet capture...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reconstructed Bidirectional Flows & ML Inference -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        Extracted Bidirectional Flows &amp; ML Classification
+      </div>
+      <span style="font-size: 0.75rem; color: var(--text-dim);" id="flow-count-badge">0 flows</span>
+    </div>
+    <div class="card-body" style="padding: 0; max-height: 480px; overflow-y: auto;">
+      <div class="table-responsive">
+        <table class="nids-table">
+          <thead>
+            <tr>
+              <th>Flow 5-Tuple</th>
+              <th>Dur (s)</th>
+              <th>Pkts / Bytes</th>
+              <th>ML Decision</th>
+              <th>Latency</th>
+            </tr>
+          </thead>
+          <tbody id="flows-tbody">
+            <tr>
+              <td colspan="5" style="text-align: center; color: var(--text-dim); padding: 2rem;">
+                Waiting for flow aggregation...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function executeCustomSimulation() {
+    const scenario = document.getElementById("sim-scenario-select").value;
+    const count = parseInt(document.getElementById("sim-burst-count").value) || 2;
+    triggerSimulation(scenario, count);
+  }
+</script>
+{% endblock %}
+

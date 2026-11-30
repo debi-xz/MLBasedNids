@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}ML-Based Network Intrusion Detection System{% endblock %}</title>
+  <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <!-- Chart.js 4.4.1 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-container">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="ML-NIDS Logo" class="brand-logo-img">
+      <div>
+        <div class="brand-title">
+          ML-NIDS
+          <span class="brand-subtitle">Lightweight Real-Time Engine</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Hamburger Menu Button -->
+    <button class="mobile-nav-toggle" id="mobile-nav-toggle" aria-label="Toggle Navigation Menu" aria-expanded="false">
+      <svg class="icon-menu" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="3" y1="12" x2="21" y2="12"></line>
+        <line x1="3" y1="6" x2="21" y2="6"></line>
+        <line x1="3" y1="18" x2="21" y2="18"></line>
+      </svg>
+      <svg class="icon-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="6"></line>
+      </svg>
+    </button>
+
+    <nav class="main-nav" id="main-nav">
+      <a href="{{ url_for('dashboard') }}" class="{% if request.path == '/dashboard' %}active{% endif %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
+        Dashboard
+      </a>
+      <a href="{{ url_for('traffic_monitor') }}" class="{% if request.path == '/traffic' %}active{% endif %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        Traffic Monitor
+      </a>
+      <a href="{{ url_for('mitigation.mitigation_view') }}" class="{% if request.path == '/mitigation' %}active{% endif %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+        Mitigation & Action
+      </a>
+      <a href="{{ url_for('evaluation.evaluation_view') }}" class="{% if request.path == '/evaluation' %}active{% endif %}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
+        Model Benchmarks
+      </a>
+    </nav>
+
+    <div class="user-profile">
+      <div id="live-indicator-container" class="live-indicator" title="Live Engine Status">
+        <span id="pulse-dot" class="pulse-dot"></span>
+        <span id="live-status-text">ENGINE READY</span>
+      </div>
+      <span class="role-badge {{ session.get('role', 'analyst') }}">{{ session.get('role', 'analyst') }}</span>
+      <a href="{{ url_for('auth.profile') }}" class="user-profile-btn" title="Account & Credential Settings">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+        <span class="user-name-text">{{ session.get('username', 'Analyst') }}</span>
+      </a>
+      <a href="{{ url_for('auth.logout') }}" class="btn btn-secondary btn-sm user-logout-btn" title="Log Out">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+      </a>
+    </div>
+  </header>
+  <div class="nav-backdrop" id="nav-backdrop"></div>
+
+  <main class="main-content">
+    {% block content %}{% endblock %}
+
+    <!-- Global Incident Details & Actionable Containment Recommendation Modal -->
+    <div id="incident-modal" class="modal-overlay" style="display: none;">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <span id="modal-severity-badge" class="badge badge-critical">CRITICAL</span>
+            <h3 id="modal-title" style="font-size: 1.1rem; color: #fff;">Threat Containment Recommendation</h3>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="closeModal()">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--border-color);">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; font-size: 0.85rem;">
+              <div><span style="color: var(--text-dim);">Attacker IP:</span> <strong id="modal-src-ip" style="color: var(--accent-red);"></strong></div>
+              <div><span style="color: var(--text-dim);">Target IP:Port:</span> <strong id="modal-dst-target" style="color: #fff;"></strong></div>
+              <div><span style="color: var(--text-dim);">Confidence:</span> <strong id="modal-confidence" style="color: var(--accent-cyan);"></strong></div>
+              <div><span style="color: var(--text-dim);">CWE Identifier:</span> <span id="modal-cwe" style="color: var(--text-muted);"></span></div>
+            </div>
+          </div>
+
+          <h4 style="font-size: 0.95rem; color: var(--accent-cyan); margin-bottom: 0.5rem;">
+            Recommended Incident Response Steps:
+          </h4>
+          <div id="modal-steps-container" style="margin-bottom: 1rem; font-size: 0.85rem; color: var(--text-main); line-height: 1.6;">
+          </div>
+
+          <h4 style="font-size: 0.95rem; color: var(--accent-cyan); margin-bottom: 0.5rem;">
+            Firewall Mitigation Command (Windows Netsh / Linux Iptables):
+          </h4>
+          <div class="code-block">
+            <button class="code-copy-btn" onclick="copyModalCode()">Copy</button>
+            <code id="modal-code-syntax"></code>
+          </div>
+
+          <div style="margin-top: 1rem;">
+            <h4 style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.3rem;">
+              Port &amp; Process Inspection Guide:
+            </h4>
+            <div style="font-size: 0.8rem; color: var(--text-dim);" id="modal-port-guide"></div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" onclick="closeModal()">Close</button>
+          {% if session.get('role') == 'admin' %}
+          <button id="modal-btn-execute" class="btn btn-danger" onclick="executeMitigationFromModal()">
+            Execute Firewall Block Rule
+          </button>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="app-footer">
+    <div>
+      <strong>ML-Based NIDS</strong> &copy; 2026 &bull; UNSW-NB15 &amp; CICIDS2017 Lightweight Detection Architecture
+    </div>
+    <div>
+      Lightweight Random Forest Classifier &bull; Scapy 2.8 &bull; Scikit-Learn 1.9
+    </div>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
+

@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+
+{% block title %}SOC Dashboard - ML-Based Network Intrusion Detection{% endblock %}
+
+{% block content %}
+<!-- Top Metrics Summary Grid -->
+<div class="metrics-grid">
+  <div class="metric-card accent-cyan">
+    <div class="metric-title">Packets Sniffed</div>
+    <div class="metric-value" id="stat-total-packets">0</div>
+    <div class="metric-subtitle">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+      <span id="stat-live-pps">0.0</span> pkts/sec
+    </div>
+  </div>
+
+  <div class="metric-card accent-blue">
+    <div class="metric-title">Bidirectional Flows</div>
+    <div class="metric-value" id="stat-total-flows">0</div>
+    <div class="metric-subtitle">
+      <span id="stat-active-flows">0</span> in active buffer
+    </div>
+  </div>
+
+  <div class="metric-card accent-red">
+    <div class="metric-title">Threat Incidents</div>
+    <div class="metric-value" id="stat-total-attacks">0</div>
+    <div class="metric-subtitle">
+      <span id="stat-critical-count">0</span> critical alerts
+    </div>
+  </div>
+
+  <div class="metric-card accent-green">
+    <div class="metric-title">Model Inference Latency</div>
+    <div class="metric-value" id="stat-latency">0.04 ms</div>
+    <div class="metric-subtitle">
+      Lightweight Random Forest
+    </div>
+  </div>
+</div>
+
+<!-- Quick Simulation & Sniffer Controls Banner -->
+<div class="simulator-panel">
+  <div style="display: flex; align-items: center; gap: 0.75rem;">
+    <div style="font-weight: 700; color: #fff; font-size: 0.9rem;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: middle; margin-right: 4px;"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+      Live Traffic Simulation
+    </div>
+    <span style="font-size: 0.8rem; color: var(--text-dim);">Inject realistic public dataset signatures:</span>
+  </div>
+
+  <div class="sim-buttons">
+    <button class="btn btn-secondary btn-sm" onclick="triggerSimulation('Normal', 5)">
+      Benign HTTP/DNS
+    </button>
+    <button class="btn btn-danger btn-sm" onclick="triggerSimulation('DoS / DDoS', 1)">
+      DoS SYN Flood
+    </button>
+    <button class="btn btn-secondary btn-sm" onclick="triggerSimulation('PortScan', 1)" style="color: #93c5fd; border-color: rgba(59,130,246,0.4);">
+      PortScan Sweep
+    </button>
+    <button class="btn btn-secondary btn-sm" onclick="triggerSimulation('Brute Force', 1)" style="color: #fcd34d; border-color: rgba(245,158,11,0.4);">
+      SSH Brute Force
+    </button>
+    <button class="btn btn-secondary btn-sm" onclick="triggerSimulation('Web Attack', 1)" style="color: #f472b6; border-color: rgba(244,114,182,0.4);">
+      SQLi / Web Exploit
+    </button>
+    <button class="btn btn-danger btn-sm" onclick="triggerSimulation('Botnet', 1)" style="background: rgba(139,92,246,0.2); color: #c4b5fd; border-color: rgba(139,92,246,0.4);">
+      Botnet C2 Beacon
+    </button>
+  </div>
+</div>
+
+<!-- Main 2-Column Dashboard View -->
+<div class="grid-2">
+  <!-- Left: Real-Time Charts & Live Incident Feed -->
+  <div>
+    <!-- Traffic Throughput Chart -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+          Live Traffic Throughput
+        </div>
+        <span style="font-size: 0.75rem; color: var(--text-dim);" id="throughput-time-label">Streaming (1s intervals)</span>
+      </div>
+      <div class="card-body">
+        <div class="chart-scroll-frame">
+          <div class="chart-canvas-wrapper" style="height: 220px; position: relative;">
+            <canvas id="throughputChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Incident Table -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+          Real-Time Incident Alerts Feed
+        </div>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+          <span class="live-indicator">
+            <span class="pulse-dot"></span> REAL-TIME
+          </span>
+        </div>
+      </div>
+      <div class="card-body" style="padding: 0; max-height: 480px; overflow-y: auto;">
+        <div class="table-responsive">
+          <table class="nids-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Threat Category</th>
+                <th>Severity</th>
+                <th>Attacker IP</th>
+                <th>Target IP:Port</th>
+                <th>Confidence</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="live-alerts-tbody">
+              <tr>
+                <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 2rem;">
+                  Listening for network traffic... No active intrusion alerts detected.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Threat Distribution, Engine Controls & Mitigation Summary -->
+  <div>
+    <!-- Threat Category Distribution Chart -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
+          Classification Distribution
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="height: 220px; position: relative;">
+          <canvas id="distributionChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Packet Sniffer Engine Control -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"></circle><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"></path></svg>
+          Scapy Packet Capture Engine
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="margin-bottom: 0.75rem; font-size: 0.85rem;">
+          <span style="color: var(--text-dim);">Interface:</span>
+          <strong id="engine-iface-name" style="color: #fff;">Default / Active Interface</strong>
+        </div>
+        <div style="margin-bottom: 1rem; font-size: 0.85rem;">
+          <span style="color: var(--text-dim);">Status:</span>
+          <span id="engine-status-badge" class="badge badge-info">IDLE / READY</span>
+        </div>
+
+        {% if user_role == 'admin' %}
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <button id="btn-toggle-sniffer" class="btn btn-primary btn-sm" onclick="handleSnifferToggle()" style="display: inline-flex; align-items: center; gap: 0.5rem; min-width: 175px; justify-content: center;">
+            <svg id="icon-sniffer-play" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <svg id="icon-sniffer-stop" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="display: none;">
+              <rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect>
+            </svg>
+            <span id="btn-sniffer-label">Start Live Sniffer</span>
+          </button>
+        </div>
+        {% else %}
+        <div style="font-size: 0.8rem; color: var(--text-dim); font-style: italic;">
+          * Live sniffer start/stop requires Administrator role.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Recent Flow Statistics Mini-Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+          Datasets &amp; Architecture
+        </div>
+      </div>
+      <div class="card-body" style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.6;">
+        <p><strong>Datasets:</strong> UNSW-NB15 &amp; CICIDS2017</p>
+        <p><strong>Primary Model:</strong> Lightweight Random Forest</p>
+        <p><strong>Features:</strong> 26 Bidirectional Flow Metrics</p>
+        <p><strong>Inference Target:</strong> &lt; 5ms per flow (measured 0.04ms)</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}
+
