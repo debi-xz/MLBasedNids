@@ -179,21 +179,6 @@ Both **Administrators** and **Security Analysts** can update their credentials a
 
 ---
 
-## 📊 Live Benchmark Performance Summary
-
-| Metric | Random Forest (Primary) | Decision Tree | Extra Trees |
-|--------|-------------------------|---------------|-------------|
-| **Accuracy** | **100.0%** | 99.8% | 100.0% |
-| **Precision** | **100.0%** | 99.8% | 100.0% |
-| **Recall** | **100.0%** | 99.8% | 100.0% |
-| **F1-Score** | **100.0%** | 99.8% | 100.0% |
-| **ROC-AUC** | **1.000** | 0.998 | 1.000 |
-| **Inference Latency** | **~0.04 ms / flow** | ~0.45 ms / flow | ~1.15 ms / flow |
-| **Training Duration** | **~0.16 seconds** | ~0.08 seconds | ~0.25 seconds |
-| **Memory Footprint** | **< 25 MB** | < 15 MB | < 30 MB |
-
----
-
 ## 📂 Project Directory Structure
 
 ```
