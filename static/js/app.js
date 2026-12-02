@@ -328,7 +328,7 @@ async function executeMitigationFromModal() {
     });
     const data = await res.json();
     if (data.success) {
-      alert(`Mitigation applied successfully! Action ID #${data.action_id} recorded in SOC audit log.`);
+      alert(`Mitigation command logged (Status: ${data.status}). Action ID #${data.action_id} recorded in SOC audit log.\nApply command manually on target host/firewall.`);
       closeModal();
       if (window.location.pathname.includes('/mitigation')) {
         window.location.reload();
@@ -336,10 +336,10 @@ async function executeMitigationFromModal() {
         fetchTelemetry();
       }
     } else {
-      alert("Mitigation failed: " + data.message);
+      alert("Mitigation logging failed: " + data.message);
     }
   } catch (err) {
-    alert("Error executing mitigation: " + err);
+    alert("Error logging mitigation command: " + err);
   }
 }
 

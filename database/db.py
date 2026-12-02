@@ -4,9 +4,11 @@ from config import Config
 
 def get_db_connection():
     os.makedirs(os.path.dirname(Config.DATABASE_PATH), exist_ok=True)
-    conn = sqlite3.connect(Config.DATABASE_PATH)
+    conn = sqlite3.connect(Config.DATABASE_PATH, timeout=5.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA journal_mode = WAL")
     return conn
 
 def init_db():
@@ -52,7 +54,7 @@ def init_db():
         action_type TEXT NOT NULL,
         target TEXT NOT NULL,
         command_syntax TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'Executed',
+        status TEXT NOT NULL DEFAULT 'Logged',
         executed_by TEXT NOT NULL,
         timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (incident_id) REFERENCES incident_logs (id) ON DELETE SET NULL

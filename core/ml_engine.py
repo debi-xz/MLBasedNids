@@ -226,11 +226,11 @@ class MLEngine:
         is_malicious = malicious_prob >= Config.DETECTION_THRESHOLD
         
         if is_malicious:
-            # Multiclass category classification
-            cat_pred = self.multiclass_model.predict(X_trans)[0]
+            # Multiclass category classification (single predict_proba pass; avoids redundant predict() traversal)
             cat_probs = self.multiclass_model.predict_proba(X_trans)[0]
-            confidence = float(np.max(cat_probs))
-            predicted_label = cat_pred
+            best_idx = int(np.argmax(cat_probs))
+            confidence = float(cat_probs[best_idx])
+            predicted_label = str(self.multiclass_model.classes_[best_idx])
             
             # If the multiclass model identifies the traffic as Normal, trust it
             if predicted_label == "Normal":

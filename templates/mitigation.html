@@ -77,7 +77,7 @@
               </button>
               {% if user_role == 'admin' and inc.status != 'Mitigated' %}
               <button class="btn btn-danger btn-sm" onclick="applyQuickMitigation({{ inc.id }}, 'windows_netsh')">
-                Block IP
+                Log Block Cmd
               </button>
               {% endif %}
             </td>
@@ -147,9 +147,9 @@
   <div class="card-header">
     <div class="card-title">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-      Mitigation Execution Audit Trail
+      Mitigation Command Audit Trail
     </div>
-    <span style="font-size: 0.75rem; color: var(--text-dim);">Non-repudiation log</span>
+    <span style="font-size: 0.75rem; color: var(--text-dim);">Advisory command log (manual execution)</span>
   </div>
   <div class="card-body" style="padding: 0;">
     <div class="table-responsive">
@@ -160,7 +160,7 @@
             <th>Timestamp</th>
             <th>Incident Ref</th>
             <th>Target</th>
-            <th>Platform Command Executed</th>
+            <th>Recommended Platform Command (Logged)</th>
             <th>Operator</th>
             <th>Status</th>
           </tr>
@@ -179,7 +179,7 @@
           {% else %}
           <tr>
             <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 2rem;">
-              No mitigation actions have been executed yet.
+              No mitigation commands have been logged yet.
             </td>
           </tr>
           {% endfor %}

@@ -21,6 +21,10 @@ class Config:
     SNIFFER_INTERFACE = os.environ.get("SNIFFER_INTERFACE", None) # None defaults to default active interface
     FLOW_TIMEOUT_SECONDS = 2.0 # Inactive flow expiration time
     FLOW_MAX_PACKETS = 500 # Force flow emission after packet count threshold
+
+    # Background SQLite incident write queue configuration
+    SQLITE_WRITE_QUEUE_MAXSIZE = 1000 # Bounded queue capacity (drop_newest on overflow)
+    SQLITE_WRITE_QUEUE_FLUSH_TIMEOUT = 5.0 # Max seconds to drain queued writes on shutdown
     
     # ML Model Configuration
     DEFAULT_MODEL = "random_forest"

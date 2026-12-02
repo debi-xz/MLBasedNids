@@ -47,11 +47,16 @@ class TestMitigationEngine(unittest.TestCase):
             executed_by="admin"
         )
         self.assertTrue(exec_res["success"])
+        self.assertEqual(exec_res["status"], "Logged")
         self.assertIn("NIDS_BRUTE_FORCE_BLOCK_198.51.100.99", exec_res["command_syntax"])
 
-        # 3. Verify DB record updated
+        # 3. Verify DB records updated with accurate 'Logged' mitigation action status
         updated_inc = IncidentModel.get_by_id(incident_id)
         self.assertEqual(updated_inc["status"], "Mitigated")
+        history = MitigationModel.get_all(limit=10)
+        matching = [h for h in history if h["id"] == exec_res["action_id"]]
+        self.assertEqual(len(matching), 1)
+        self.assertEqual(matching[0]["status"], "Logged")
 
 if __name__ == "__main__":
     unittest.main()

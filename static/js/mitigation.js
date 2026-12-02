@@ -43,7 +43,7 @@ async function showMitigationDetail(incidentId) {
 }
 
 async function applyQuickMitigation(incidentId, platform = 'windows_netsh') {
-  if (!confirm(`Apply containment rule for Incident #${incidentId} using ${platform}?`)) return;
+  if (!confirm(`Log recommended containment command for Incident #${incidentId} using ${platform}? (Advisory only — apply manually on host/firewall)`)) return;
 
   try {
     const res = await fetch('/api/mitigate/execute', {
@@ -57,13 +57,13 @@ async function applyQuickMitigation(incidentId, platform = 'windows_netsh') {
     });
     const data = await res.json();
     if (data.success) {
-      alert(`Mitigation applied successfully! Action ID #${data.action_id} logged.\nCommand: ${data.command_syntax}`);
+      alert(`Mitigation command logged (Status: ${data.status}). Action ID #${data.action_id}.\nApply manually:\n${data.command_syntax}`);
       window.location.reload();
     } else {
-      alert("Mitigation failed: " + data.message);
+      alert("Mitigation logging failed: " + data.message);
     }
   } catch (err) {
-    alert("Error executing mitigation: " + err);
+    alert("Error logging mitigation command: " + err);
   }
 }
 

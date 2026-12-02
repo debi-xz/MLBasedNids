@@ -188,7 +188,8 @@ class MitigationEngine:
     @classmethod
     def execute_mitigation(cls, incident_id, action_type, platform, executed_by="admin"):
         """
-        Executes or generates the mitigation containment command and records in audit log.
+        Generates the recommended mitigation containment command and records it in the audit log.
+        Advisory-only: does not automatically modify OS or network firewall rules.
         """
         incident = IncidentModel.get_by_id(incident_id)
         if not incident:
@@ -212,21 +213,21 @@ class MitigationEngine:
             syntax = recom["firewall_rules"]["windows_netsh"]
             target = incident["src_ip"]
             
-        # Log to mitigation_actions
+        # Log to mitigation_actions (advisory-only: command generated and logged, not auto-executed)
         action_id = MitigationModel.create(
             incident_id=incident_id,
             action_type=action_type,
             target=target,
             command_syntax=syntax,
             executed_by=executed_by,
-            status="Executed"
+            status="Logged"
         )
         
         # Update incident status
         IncidentModel.update_status(
             incident_id=incident_id,
             status="Mitigated",
-            mitigation_applied=f"{action_type} via {platform} (ID #{action_id})"
+            mitigation_applied=f"Logged {action_type} command for {platform} (ID #{action_id})"
         )
         
         return {
@@ -236,6 +237,6 @@ class MitigationEngine:
             "command_syntax": syntax,
             "target": target,
             "action_type": action_type,
-            "status": "Executed"
+            "status": "Logged"
         }
 

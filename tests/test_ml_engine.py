@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from core.ml_engine import MLEngine
 
 class TestMLEngine(unittest.TestCase):
@@ -82,6 +83,41 @@ class TestMLEngine(unittest.TestCase):
         self.assertTrue(res["is_malicious"])
         self.assertIn(res["predicted_label"], ["DoS / DDoS", "Anomaly"])
         self.assertEqual(res["severity"], "Critical")
+
+    def test_no_redundant_multiclass_predict_call(self):
+        dos_flow = {
+            "flow_duration": 0.1,
+            "src_port": 49201,
+            "dst_port": 80,
+            "protocol": 6,
+            "tot_fwd_pkts": 200,
+            "tot_bwd_pkts": 0,
+            "tot_fwd_bytes": 8000,
+            "tot_bwd_bytes": 0,
+            "pkt_len_min": 40,
+            "pkt_len_max": 44,
+            "pkt_len_mean": 40.0,
+            "pkt_len_std": 0.5,
+            "flow_bytes_per_sec": 80000.0,
+            "flow_pkts_per_sec": 2000.0,
+            "flow_iat_mean": 0.0005,
+            "flow_iat_std": 0.0001,
+            "syn_flag_cnt": 200,
+            "fin_flag_cnt": 0,
+            "rst_flag_cnt": 0,
+            "psh_flag_cnt": 0,
+            "ack_flag_cnt": 0,
+            "urg_flag_cnt": 0,
+            "header_len_fwd": 4000,
+            "header_len_bwd": 0,
+            "fwd_pkt_mean": 40.0,
+            "bwd_pkt_mean": 0.0
+        }
+        with patch.object(self.engine.multiclass_model, "predict", side_effect=AssertionError("Redundant predict() must not be called")), \
+             patch.object(self.engine.multiclass_model, "predict_proba", wraps=self.engine.multiclass_model.predict_proba) as mock_proba:
+            res = self.engine.classify_flow(dos_flow)
+            self.assertTrue(res["is_malicious"])
+            self.assertEqual(mock_proba.call_count, 1)
 
 if __name__ == "__main__":
     unittest.main()

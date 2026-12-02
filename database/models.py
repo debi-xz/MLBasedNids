@@ -227,7 +227,7 @@ class IncidentModel:
 
 class MitigationModel:
     @staticmethod
-    def create(incident_id, action_type, target, command_syntax, executed_by, status="Executed"):
+    def create(incident_id, action_type, target, command_syntax, executed_by, status="Logged"):
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("""

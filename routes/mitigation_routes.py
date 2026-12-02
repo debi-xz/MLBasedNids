@@ -45,7 +45,7 @@ def execute_mitigation_action():
             username=executed_by,
             role=session.get("role", "admin"),
             action_type="MITIGATION_EXECUTE",
-            description=f"Applied mitigation for Incident #{incident_id} ({action_type}) via {platform}. Action ID #{result.get('action_id')}",
+            description=f"Logged recommended mitigation command for Incident #{incident_id} ({action_type}, {platform}). Action ID #{result.get('action_id')}",
             client_ip=client_ip
         )
 
