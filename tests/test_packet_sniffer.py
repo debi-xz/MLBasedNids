@@ -72,6 +72,8 @@ class TestPacketSnifferManager(unittest.TestCase):
     def test_simulated_attack_persists_via_background_queue_and_backfills_id(self):
         res = self.manager.inject_simulated_traffic("DoS / DDoS", count=1)
         self.assertTrue(res["success"])
+        self.assertEqual(res["mode"], "cns2022_heldout_test_replay")
+        self.assertEqual(res["predicted_labels"], ["DoS / DDoS"])
         self.assertGreaterEqual(res["total_attacks"], 1)
 
         stats = self.manager.get_stats()
@@ -80,6 +82,13 @@ class TestPacketSnifferManager(unittest.TestCase):
         self.assertEqual(stats["db_write_queue"]["errors"], 0)
         self.assertGreaterEqual(len(stats["recent_alerts"]), 1)
         self.assertIsNotNone(stats["recent_alerts"][-1]["id"])
+        self.assertEqual(stats["recent_alerts"][-1]["attack_type"], "DoS / DDoS")
+
+    def test_all_six_cns2022_heldout_replay_categories_classify_accurately(self):
+        for cat in ["Normal", "DoS / DDoS", "PortScan", "Brute Force", "Web Attack", "Botnet"]:
+            res = self.manager.inject_simulated_traffic(cat, count=1)
+            self.assertTrue(res["success"])
+            self.assertEqual(res["predicted_labels"], [cat], f"Mismatch for {cat}: {res}")
 
     def test_startup_failure_reports_error_cleanly(self):
         # Invalid interface name must fail fast at start_sniffing() instead of claiming 'started'

@@ -1,6 +1,8 @@
 import atexit
 import collections
+import json
 import logging
+import os
 import random
 import threading
 import time
@@ -56,6 +58,8 @@ class PacketSnifferManager:
         self.last_stat_packets = 0
         self.last_stat_bytes = 0
         self.last_shutdown_latency_ms = None
+        self._demo_test_samples = None
+        self._demo_cursor = {}
 
     def start_sniffing(self, iface=None, opened_socket=None):
         with self._state_lock:
@@ -225,25 +229,34 @@ class PacketSnifferManager:
 
     def _handle_completed_flow(self, flow):
         flow_dict = flow.to_feature_dict()
+        return self._handle_flow_dict(flow_dict, source="live")
 
-        # 1. Real-time ML Inference
+    def _handle_flow_dict(self, flow_dict, source="live"):
+        # 1. Real-time ML Inference (identical pipeline for live capture and held-out test replay)
         classification = self.ml_engine.classify_flow(flow_dict)
         label = classification["predicted_label"]
+
+        src_ip = flow_dict.get("src_ip", "0.0.0.0")
+        dst_ip = flow_dict.get("dst_ip", "0.0.0.0")
+        src_port = int(flow_dict.get("src_port", 0) or 0)
+        dst_port = int(flow_dict.get("dst_port", 0) or 0)
+        proto_name = flow_dict.get("protocol_name", "TCP")
 
         # 2. Build recent flow entry (flow_duration is in microseconds; display in seconds)
         flow_entry = {
             "timestamp": time.strftime("%H:%M:%S"),
-            "src": f"{flow.src_ip}:{flow.src_port}",
-            "dst": f"{flow.dst_ip}:{flow.dst_port}",
-            "protocol": flow_dict["protocol_name"],
-            "duration": round(flow_dict["flow_duration"] / 1e6, 3),
-            "packets": flow_dict["tot_fwd_pkts"] + flow_dict["tot_bwd_pkts"],
-            "bytes": flow_dict["tot_fwd_bytes"] + flow_dict["tot_bwd_bytes"],
+            "src": f"{src_ip}:{src_port}",
+            "dst": f"{dst_ip}:{dst_port}",
+            "protocol": proto_name,
+            "duration": round(float(flow_dict.get("flow_duration", 0.0)) / 1e6, 3),
+            "packets": int(flow_dict.get("tot_fwd_pkts", 0)) + int(flow_dict.get("tot_bwd_pkts", 0)),
+            "bytes": int(flow_dict.get("tot_fwd_bytes", 0)) + int(flow_dict.get("tot_bwd_bytes", 0)),
             "label": label,
             "is_malicious": classification["is_malicious"],
             "confidence": f"{classification['confidence'] * 100:.1f}%",
             "latency_ms": classification["latency_ms"],
-            "severity": classification["severity"]
+            "severity": classification["severity"],
+            "source": source,
         }
 
         with self._state_lock:
@@ -254,21 +267,22 @@ class PacketSnifferManager:
         # 3. If malicious, build in-memory recommendation and enqueue non-blocking SQLite write
         if classification["is_malicious"]:
             recommendation = MitigationEngine.get_recommendation(
-                label, flow.src_ip, flow.dst_ip, flow.src_port, flow.dst_port
+                label, src_ip, dst_ip, src_port, dst_port
             )
             alert_entry = {
                 "id": None,
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-                "src_ip": flow.src_ip,
-                "dst_ip": flow.dst_ip,
-                "src_port": flow.src_port,
-                "dst_port": flow.dst_port,
-                "protocol": flow_dict["protocol_name"],
+                "src_ip": src_ip,
+                "dst_ip": dst_ip,
+                "src_port": src_port,
+                "dst_port": dst_port,
+                "protocol": proto_name,
                 "attack_type": label,
                 "severity": classification["severity"],
                 "confidence": f"{classification['confidence'] * 100:.1f}%",
                 "recommendation": recommendation,
-                "flow_summary": flow_entry
+                "flow_summary": flow_entry,
+                "source": source,
             }
 
             with self._state_lock:
@@ -276,11 +290,11 @@ class PacketSnifferManager:
                 self.recent_alerts.append(alert_entry)
 
             db_payload = {
-                "src_ip": flow.src_ip,
-                "dst_ip": flow.dst_ip,
-                "src_port": flow.src_port,
-                "dst_port": flow.dst_port,
-                "protocol": flow_dict["protocol_name"],
+                "src_ip": src_ip,
+                "dst_ip": dst_ip,
+                "src_port": src_port,
+                "dst_port": dst_port,
+                "protocol": proto_name,
                 "predicted_label": label,
                 "is_malicious": True,
                 "confidence": classification["confidence"],
@@ -294,6 +308,22 @@ class PacketSnifferManager:
 
             self.db_writer.enqueue(db_payload, on_persisted=_backfill_incident_id)
 
+        return classification
+
+    def _load_demo_test_samples(self):
+        if self._demo_test_samples is not None:
+            return self._demo_test_samples
+        sample_path = os.path.join(Config.DATA_DIR, "demo_test_samples.json")
+        if not os.path.exists(sample_path):
+            raise FileNotFoundError(
+                f"Held-out CNS2022 demo test samples not found at {sample_path}. "
+                "Run scripts/export_demo_test_samples.py to generate them."
+            )
+        with open(sample_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        self._demo_test_samples = data.get("samples", {})
+        return self._demo_test_samples
+
     def _flush_all_active_flows(self):
         with self._flow_lock:
             flows = self.flow_extractor.get_expired_flows(force_all=True)
@@ -302,114 +332,59 @@ class PacketSnifferManager:
 
     def inject_simulated_traffic(self, attack_type="DoS / DDoS", count=5):
         """
-        Synthesizes authentic Scapy packets matching specified attack signatures or normal traffic,
-        and injects them directly through the live pipeline.
+        Replays authentic unseen held-out test flows from the 20% CNS2022 CICIDS2017 test
+        partition through the production FeatureTransformer -> MLEngine -> MitigationEngine ->
+        IncidentWriteQueue pipeline (no training rows, no synthetic toy packet overrides).
         """
-        victim_ip = "192.168.1.50"
-        attacker_ip = f"198.51.100.{random.randint(10, 200)}"
+        samples_by_cat = self._load_demo_test_samples()
+        cat_pool = samples_by_cat.get(attack_type)
+        if not cat_pool:
+            return {
+                "success": False,
+                "error": f"No held-out CNS2022 test samples available for category '{attack_type}'.",
+            }
 
+        replayed_results = []
         for _ in range(count):
-            if attack_type == "Normal":
-                client_ip = f"192.168.1.{random.randint(100, 150)}"
-                web_ip = f"93.184.216.{random.randint(20, 50)}"
-                c_port = random.randint(30000, 60000)
+            with self._state_lock:
+                idx = self._demo_cursor.get(attack_type, 0) % len(cat_pool)
+                self._demo_cursor[attack_type] = idx + 1
+            sample = dict(cat_pool[idx])
 
-                # Handshake SYN
-                pkt1 = IP(src=client_ip, dst=web_ip) / TCP(sport=c_port, dport=443, flags="S", seq=100)
-                # SYN-ACK
-                pkt2 = IP(src=web_ip, dst=client_ip) / TCP(sport=443, dport=c_port, flags="SA", seq=200, ack=101)
-                # ACK + HTTP GET
-                pkt3 = IP(src=client_ip, dst=web_ip) / TCP(sport=c_port, dport=443, flags="PA", seq=101, ack=201) / Raw(b"GET /index.html HTTP/1.1\r\nHost: example.com\r\n\r\n")
-                # Client FIN + Server FIN (mutual FIN teardown)
-                pkt4 = IP(src=client_ip, dst=web_ip) / TCP(sport=c_port, dport=443, flags="FA", seq=150, ack=201)
-                pkt5 = IP(src=web_ip, dst=client_ip) / TCP(sport=443, dport=c_port, flags="FA", seq=201, ack=151)
+            tot_pkts = int(sample.get("tot_fwd_pkts", 0)) + int(sample.get("tot_bwd_pkts", 0))
+            tot_bytes = int(sample.get("tot_fwd_bytes", 0)) + int(sample.get("tot_bwd_bytes", 0))
+            proto_name = sample.get("protocol_name", "TCP")
+            src_ip = sample.get("src_ip", "0.0.0.0")
+            dst_ip = sample.get("dst_ip", "0.0.0.0")
+            src_port = int(sample.get("src_port", 0) or 0)
+            dst_port = int(sample.get("dst_port", 0) or 0)
 
-                for p in [pkt1, pkt2, pkt3, pkt4, pkt5]:
-                    self._process_packet_callback(p)
-                self._flush_all_active_flows()
+            with self._state_lock:
+                self.total_packets_captured += max(1, tot_pkts)
+                self.total_bytes_captured += max(0, tot_bytes)
+                self.recent_packets.append({
+                    "time": time.strftime("%H:%M:%S"),
+                    "src": f"{src_ip}:{src_port}",
+                    "dst": f"{dst_ip}:{dst_port}",
+                    "proto": proto_name,
+                    "length": max(0, tot_bytes),
+                })
 
-            elif attack_type == "DoS / DDoS":
-                # Rapid SYN flood targeting port 80 (high SYN packet count on a single session)
-                s_port = random.randint(1025, 65534)
-                for i in range(40):
-                    pkt = IP(src=attacker_ip, dst=victim_ip) / TCP(sport=s_port, dport=80, flags="S", seq=1000 + i)
-                    self._process_packet_callback(pkt)
-                # Flush the DoS flow
-                time.sleep(0.01)
-                self._flush_all_active_flows()
+            cls_res = self._handle_flow_dict(sample, source="cns2022_test_replay")
+            replayed_results.append(cls_res["predicted_label"])
 
-            elif attack_type == "PortScan":
-                # Sweep across multiple ports with TCP SYN probes
-                target_ports = [21, 22, 23, 25, 53, 80, 110, 143, 443, 3389, 8080]
-                s_port = random.randint(40000, 60000)
-                for tport in target_ports[: random.randint(4, 8)]:
-                    pkt = IP(src=attacker_ip, dst=victim_ip) / TCP(sport=s_port, dport=tport, flags="S")
-                    self._process_packet_callback(pkt)
-                    # RST response from closed port
-                    rst = IP(src=victim_ip, dst=attacker_ip) / TCP(sport=tport, dport=s_port, flags="R")
-                    self._process_packet_callback(rst)
-                self._flush_all_active_flows()
-
-            elif attack_type == "Brute Force":
-                # SSH brute force: repeated authentication attempts on port 22
-                s_port = random.randint(30000, 50000)
-                pkt_syn = IP(src=attacker_ip, dst=victim_ip) / TCP(sport=s_port, dport=22, flags="S")
-                pkt_sa = IP(src=victim_ip, dst=attacker_ip) / TCP(sport=22, dport=s_port, flags="SA")
-                self._process_packet_callback(pkt_syn)
-                self._process_packet_callback(pkt_sa)
-
-                for i in range(12):
-                    auth_req = IP(src=attacker_ip, dst=victim_ip) / TCP(sport=s_port, dport=22, flags="PA") / Raw(f"SSH-AUTH-USER-root-PASS-{i}".encode() * 4)
-                    auth_fail = IP(src=victim_ip, dst=attacker_ip) / TCP(sport=22, dport=s_port, flags="PA") / Raw(b"SSH-2.0-OpenSSH-Auth-Denied-Failed")
-                    self._process_packet_callback(auth_req)
-                    self._process_packet_callback(auth_fail)
-
-                pkt_fin = IP(src=attacker_ip, dst=victim_ip) / TCP(sport=s_port, dport=22, flags="FA")
-                self._process_packet_callback(pkt_fin)
-                self._flush_all_active_flows()
-
-            elif attack_type == "Web Attack":
-                # Web Application Exploit (SQL Injection / Path Traversal)
-                s_port = random.randint(20000, 45000)
-                pkt_syn = IP(src=attacker_ip, dst=victim_ip) / TCP(sport=s_port, dport=80, flags="S")
-                pkt_sa = IP(src=victim_ip, dst=attacker_ip) / TCP(sport=80, dport=s_port, flags="SA")
-                self._process_packet_callback(pkt_syn)
-                self._process_packet_callback(pkt_sa)
-
-                for i in range(3):
-                    payload = b"GET /query.php?id=1%20UNION%20SELECT%20null,password,username%20FROM%20users-- HTTP/1.1\r\nHost: target\r\n\r\n" + b"X" * 250
-                    p_req = IP(src=attacker_ip, dst=victim_ip) / TCP(sport=s_port, dport=80, flags="PA") / Raw(payload)
-                    resp = IP(src=victim_ip, dst=attacker_ip) / TCP(sport=80, dport=s_port, flags="PA") / Raw(b"HTTP/1.1 500 Internal Database Error (SQL syntax error)\r\n\r\n" + b"Y" * 150)
-                    self._process_packet_callback(p_req)
-                    self._process_packet_callback(resp)
-
-                pkt_fin = IP(src=attacker_ip, dst=victim_ip) / TCP(sport=s_port, dport=80, flags="FA")
-                self._process_packet_callback(pkt_fin)
-                self._flush_all_active_flows()
-
-            elif attack_type == "Botnet":
-                # Botnet C2 beacon to port 6667 / 4444
-                s_port = random.randint(50000, 60000)
-                c2_ip = "203.0.113.88"
-                beacon = b"BEACON_ID=90841&CMD=HEARTBEAT&STATUS=ACTIVE"
-                pkt1 = IP(src=victim_ip, dst=c2_ip) / TCP(sport=s_port, dport=4444, flags="S")
-                pkt2 = IP(src=c2_ip, dst=victim_ip) / TCP(sport=4444, dport=s_port, flags="SA")
-                pkt3 = IP(src=victim_ip, dst=c2_ip) / TCP(sport=s_port, dport=4444, flags="PA") / Raw(beacon)
-                pkt4 = IP(src=c2_ip, dst=victim_ip) / TCP(sport=4444, dport=s_port, flags="PA") / Raw(b"ACK_HEARTBEAT_SLEEP_60")
-                for p in [pkt1, pkt2, pkt3, pkt4]:
-                    self._process_packet_callback(p)
-                self._flush_all_active_flows()
-
-        # Drain queued simulated writes so immediate UI/API queries see persisted DB IDs
+        # Drain queued writes so immediate UI/API queries see persisted DB incident IDs
         self.db_writer.flush(timeout=2.0)
 
         with self._state_lock:
             return {
                 "success": True,
+                "mode": "cns2022_heldout_test_replay",
                 "injected_type": attack_type,
                 "count": count,
+                "predicted_labels": replayed_results,
                 "total_packets": self.total_packets_captured,
-                "total_attacks": self.total_attacks_detected
+                "total_attacks": self.total_attacks_detected,
             }
 
     def get_stats(self):
