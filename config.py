@@ -16,6 +16,10 @@ class Config:
     # Model and artifact directories
     MODEL_DIR = os.path.join(BASE_DIR, "models")
     DATA_DIR = os.path.join(BASE_DIR, "data")
+    RAW_DATA_DIR = os.path.join(DATA_DIR, "raw")
+    CICIDS2017_IMPROVED_ZIP = os.path.join(RAW_DATA_DIR, "cicids2017", "CICIDS2017_improved.zip")
+    UNSW_NB15_TRAIN_CSV = os.path.join(RAW_DATA_DIR, "unsw_nb15", "UNSW_NB15_training-set.csv")
+    UNSW_NB15_TEST_CSV = os.path.join(RAW_DATA_DIR, "unsw_nb15", "UNSW_NB15_testing-set.csv")
     
     # Sniffer configuration
     SNIFFER_INTERFACE = os.environ.get("SNIFFER_INTERFACE", None) # None defaults to default active interface

@@ -112,12 +112,34 @@ class MitigationEngine:
             "host_isolation_command": "netsh advfirewall firewall add rule name=\"NIDS_QUARANTINE\" dir=out action=block remoteip=0.0.0.0/0",
             "port_inspection_guide": "Find process ID owning C2 socket connection: netstat -ano | findstr {dst_port} followed by tasklist /fi \"PID eq <PID>\"",
             "forensics_recommendation": "Perform full memory capture using winpmem or LiME before powering down system."
+        },
+        "Uncategorized Malicious Flow": {
+            "threat_name": "High-Confidence Anomalous / Rare Malicious Traffic (e.g., Heartbleed / Infiltration / Novel)",
+            "severity": "High",
+            "risk_score": 8.0,
+            "cwe_id": "CWE-693 / General Intrusion Anomaly",
+            "objective": "Unclassified malicious or rare exploit flow flagged with high confidence by the binary detector.",
+            "steps": [
+                "1. Inspect packet payload and service logs for {dst_ip}:{dst_port} to identify potential rare exploits (e.g., TLS Heartbleed, infiltration, or novel tooling).",
+                "2. Apply temporary perimeter block for source IP {src_ip} pending analyst triage.",
+                "3. Capture targeted packet trace to confirm attack vector and check for lateral movement.",
+                "4. Escalate confirmed novel signatures to incident response and update detection rules."
+            ],
+            "firewall_rules": {
+                "linux_iptables": "iptables -I INPUT -s {src_ip} -j DROP",
+                "linux_nftables": "nft add element inet filter blackhole {{ {src_ip} }}",
+                "windows_netsh": 'netsh advfirewall firewall add rule name="NIDS_ANOMALY_BLOCK_{src_ip}" dir=in action=block remoteip={src_ip}',
+                "cisco_acl": "access-list 100 deny ip host {src_ip} any"
+            },
+            "host_isolation_command": "netsh advfirewall firewall add rule name=\"NIDS_TEMP_ISOLATE_{src_ip}\" dir=in action=block remoteip={src_ip}",
+            "port_inspection_guide": "Inspect active connections to target port: netstat -ano | findstr {dst_port}",
+            "forensics_recommendation": "Capture traffic for deep inspection: tcpdump -n -i any host {src_ip} -w uncategorized_incident_{src_ip}.pcap"
         }
     }
 
     @classmethod
     def get_recommendation(cls, attack_category, src_ip, dst_ip, src_port, dst_port):
-        template = cls.RULE_MATRIX.get(attack_category, cls.RULE_MATRIX["DoS / DDoS"])
+        template = cls.RULE_MATRIX.get(attack_category, cls.RULE_MATRIX["Uncategorized Malicious Flow"])
         
         # Format firewall rules with actual IPs and Ports
         formatted_rules = {}

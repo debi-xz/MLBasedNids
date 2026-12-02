@@ -230,13 +230,13 @@ class PacketSnifferManager:
         classification = self.ml_engine.classify_flow(flow_dict)
         label = classification["predicted_label"]
 
-        # 2. Build recent flow entry
+        # 2. Build recent flow entry (flow_duration is in microseconds; display in seconds)
         flow_entry = {
             "timestamp": time.strftime("%H:%M:%S"),
             "src": f"{flow.src_ip}:{flow.src_port}",
             "dst": f"{flow.dst_ip}:{flow.dst_port}",
             "protocol": flow_dict["protocol_name"],
-            "duration": round(flow_dict["flow_duration"], 3),
+            "duration": round(flow_dict["flow_duration"] / 1e6, 3),
             "packets": flow_dict["tot_fwd_pkts"] + flow_dict["tot_bwd_pkts"],
             "bytes": flow_dict["tot_fwd_bytes"] + flow_dict["tot_bwd_bytes"],
             "label": label,
@@ -320,11 +320,13 @@ class PacketSnifferManager:
                 pkt2 = IP(src=web_ip, dst=client_ip) / TCP(sport=443, dport=c_port, flags="SA", seq=200, ack=101)
                 # ACK + HTTP GET
                 pkt3 = IP(src=client_ip, dst=web_ip) / TCP(sport=c_port, dport=443, flags="PA", seq=101, ack=201) / Raw(b"GET /index.html HTTP/1.1\r\nHost: example.com\r\n\r\n")
-                # FIN
+                # Client FIN + Server FIN (mutual FIN teardown)
                 pkt4 = IP(src=client_ip, dst=web_ip) / TCP(sport=c_port, dport=443, flags="FA", seq=150, ack=201)
+                pkt5 = IP(src=web_ip, dst=client_ip) / TCP(sport=443, dport=c_port, flags="FA", seq=201, ack=151)
 
-                for p in [pkt1, pkt2, pkt3, pkt4]:
+                for p in [pkt1, pkt2, pkt3, pkt4, pkt5]:
                     self._process_packet_callback(p)
+                self._flush_all_active_flows()
 
             elif attack_type == "DoS / DDoS":
                 # Rapid SYN flood targeting port 80 (high SYN packet count on a single session)
