@@ -9,6 +9,7 @@ import time
 from scapy.all import AsyncSniffer, IP, TCP, UDP, ICMP, Raw
 from scapy.error import Scapy_Exception
 from config import Config
+from core.dataset_loader import FEATURE_COLUMNS
 from core.flow_extractor import FlowExtractor
 from core.incident_writer import IncidentWriteQueue
 from core.ml_engine import MLEngine
@@ -51,8 +52,24 @@ class PacketSnifferManager:
             "PortScan": 0,
             "Brute Force": 0,
             "Web Attack": 0,
-            "Botnet": 0
+            "Botnet": 0,
+            "Uncategorized Malicious Flow": 0,
         }
+        self.severity_distribution = {
+            "Critical": 0,
+            "High": 0,
+            "Medium": 0,
+            "Low": 0,
+            "Info": 0,
+        }
+        self.protocol_distribution = {"TCP": 0, "UDP": 0, "ICMP": 0}
+        self.source_distribution = {"live": 0, "cns2022_test_replay": 0}
+        self.single_packet_flows_count = 0
+        self.zero_duration_flows_count = 0
+        self.critical_alerts_count = 0
+        self.recent_latencies = collections.deque(maxlen=100)
+        self.recent_inspected_flows = collections.deque(maxlen=30)
+        self._flow_seq = 0
         self.throughput_history = collections.deque(maxlen=30) # 30 seconds throughput history
         self.last_stat_time = time.time()
         self.last_stat_packets = 0
@@ -235,34 +252,70 @@ class PacketSnifferManager:
         # 1. Real-time ML Inference (identical pipeline for live capture and held-out test replay)
         classification = self.ml_engine.classify_flow(flow_dict)
         label = classification["predicted_label"]
+        severity = classification["severity"]
+        latency_ms = float(classification["latency_ms"])
 
         src_ip = flow_dict.get("src_ip", "0.0.0.0")
         dst_ip = flow_dict.get("dst_ip", "0.0.0.0")
         src_port = int(flow_dict.get("src_port", 0) or 0)
         dst_port = int(flow_dict.get("dst_port", 0) or 0)
         proto_name = flow_dict.get("protocol_name", "TCP")
+        tot_pkts = int(flow_dict.get("tot_fwd_pkts", 0)) + int(flow_dict.get("tot_bwd_pkts", 0))
+        tot_bytes = int(flow_dict.get("tot_fwd_bytes", 0)) + int(flow_dict.get("tot_bwd_bytes", 0))
+        dur_us = float(flow_dict.get("flow_duration", 0.0) or 0.0)
+
+        # Capture dynamic raw vs. standardized feature vector for Feature A inspector
+        raw_features = {
+            col: round(float(flow_dict.get(col, 0.0) or 0.0), 4)
+            for col in FEATURE_COLUMNS
+        }
+        scaled_arr = self.ml_engine.transformer.transform_dict(flow_dict)[0]
+        scaled_features = {
+            col: round(float(scaled_arr[idx]), 4)
+            for idx, col in enumerate(FEATURE_COLUMNS)
+        }
+
+        with self._state_lock:
+            self._flow_seq += 1
+            flow_seq = self._flow_seq
 
         # 2. Build recent flow entry (flow_duration is in microseconds; display in seconds)
         flow_entry = {
+            "flow_seq": flow_seq,
             "timestamp": time.strftime("%H:%M:%S"),
             "src": f"{src_ip}:{src_port}",
             "dst": f"{dst_ip}:{dst_port}",
             "protocol": proto_name,
-            "duration": round(float(flow_dict.get("flow_duration", 0.0)) / 1e6, 3),
-            "packets": int(flow_dict.get("tot_fwd_pkts", 0)) + int(flow_dict.get("tot_bwd_pkts", 0)),
-            "bytes": int(flow_dict.get("tot_fwd_bytes", 0)) + int(flow_dict.get("tot_bwd_bytes", 0)),
+            "duration": round(dur_us / 1e6, 3),
+            "packets": tot_pkts,
+            "bytes": tot_bytes,
             "label": label,
             "is_malicious": classification["is_malicious"],
             "confidence": f"{classification['confidence'] * 100:.1f}%",
-            "latency_ms": classification["latency_ms"],
-            "severity": classification["severity"],
+            "latency_ms": latency_ms,
+            "severity": severity,
             "source": source,
+        }
+
+        inspected_entry = {
+            **flow_entry,
+            "raw_features": raw_features,
+            "scaled_features": scaled_features,
         }
 
         with self._state_lock:
             self.total_flows_processed += 1
             self.attack_distribution[label] = self.attack_distribution.get(label, 0) + 1
+            self.severity_distribution[severity] = self.severity_distribution.get(severity, 0) + 1
+            self.protocol_distribution[proto_name] = self.protocol_distribution.get(proto_name, 0) + 1
+            self.source_distribution[source] = self.source_distribution.get(source, 0) + 1
+            if tot_pkts == 1:
+                self.single_packet_flows_count += 1
+            if dur_us == 0.0:
+                self.zero_duration_flows_count += 1
+            self.recent_latencies.append(latency_ms)
             self.recent_flows.append(flow_entry)
+            self.recent_inspected_flows.append(inspected_entry)
 
         # 3. If malicious, build in-memory recommendation and enqueue non-blocking SQLite write
         if classification["is_malicious"]:
@@ -278,7 +331,7 @@ class PacketSnifferManager:
                 "dst_port": dst_port,
                 "protocol": proto_name,
                 "attack_type": label,
-                "severity": classification["severity"],
+                "severity": severity,
                 "confidence": f"{classification['confidence'] * 100:.1f}%",
                 "recommendation": recommendation,
                 "flow_summary": flow_entry,
@@ -287,6 +340,8 @@ class PacketSnifferManager:
 
             with self._state_lock:
                 self.total_attacks_detected += 1
+                if severity == "Critical":
+                    self.critical_alerts_count += 1
                 self.recent_alerts.append(alert_entry)
 
             db_payload = {
@@ -376,7 +431,22 @@ class PacketSnifferManager:
         # Drain queued writes so immediate UI/API queries see persisted DB incident IDs
         self.db_writer.flush(timeout=2.0)
 
+        # Record a throughput sample so dashboard chart updates even when Npcap sniffer is idle
         with self._state_lock:
+            now = time.time()
+            dt = max(1.0, now - self.last_stat_time)
+            pkts_delta = max(0, self.total_packets_captured - self.last_stat_packets)
+            bytes_delta = max(0, self.total_bytes_captured - self.last_stat_bytes)
+            if pkts_delta > 0:
+                self.throughput_history.append({
+                    "timestamp": time.strftime("%H:%M:%S"),
+                    "pps": round(pkts_delta / dt, 1),
+                    "kbps": round((bytes_delta * 8) / (dt * 1000), 2),
+                })
+                self.last_stat_time = now
+                self.last_stat_packets = self.total_packets_captured
+                self.last_stat_bytes = self.total_bytes_captured
+
             return {
                 "success": True,
                 "mode": "cns2022_heldout_test_replay",
@@ -387,25 +457,67 @@ class PacketSnifferManager:
                 "total_attacks": self.total_attacks_detected,
             }
 
+    def get_preprocessing_stats(self):
+        """Returns Feature A (Data Preprocessing & Analysis Module) diagnostics and feature vectors."""
+        with self._flow_lock:
+            active_flows_count = len(self.flow_extractor.active_flows)
+
+        scaler = self.ml_engine.transformer.scaler
+        with self._state_lock:
+            lats = list(self.recent_latencies)
+            avg_lat = round(sum(lats) / len(lats), 3) if lats else None
+            return {
+                "schema_name": "CNS2022 Improved CICIDS2017 (25-Feature Live-Aligned Schema)",
+                "feature_count": len(FEATURE_COLUMNS),
+                "feature_columns": list(FEATURE_COLUMNS),
+                "scaler_loaded": scaler is not None,
+                "scaler_type": "StandardScaler (Train-Only, Leak-Free)" if scaler is not None else "Not Loaded",
+                "flow_timeout_seconds": self.flow_extractor.timeout_seconds,
+                "flow_max_packets": self.flow_extractor.max_packets,
+                "total_flows_processed": self.total_flows_processed,
+                "active_flows_in_buffer": active_flows_count,
+                "single_packet_flows": self.single_packet_flows_count,
+                "zero_duration_flows": self.zero_duration_flows_count,
+                "protocol_distribution": dict(self.protocol_distribution),
+                "source_distribution": dict(self.source_distribution),
+                "avg_latency_ms": avg_lat,
+                "db_write_queue": self.db_writer.get_stats(),
+                "recent_inspected_flows": list(self.recent_inspected_flows)[-15:],
+            }
+
     def get_stats(self):
-        """Returns comprehensive live telemetry for client dashboard."""
+        """Returns comprehensive live telemetry for client dashboard (Feature D)."""
         with self._flow_lock:
             active_flows_count = len(self.flow_extractor.active_flows)
 
         with self._state_lock:
+            lats = list(self.recent_latencies)
+            avg_lat = round(sum(lats) / len(lats), 3) if lats else None
+            p95_lat = None
+            if lats:
+                sorted_lats = sorted(lats)
+                p95_idx = min(len(sorted_lats) - 1, int(0.95 * (len(sorted_lats) - 1)))
+                p95_lat = round(sorted_lats[p95_idx], 3)
+
             return {
                 "is_running": self.is_running,
                 "interface": str(self.interface) if self.interface else "Default / Active",
                 "total_packets": self.total_packets_captured,
                 "total_flows": self.total_flows_processed,
                 "total_attacks": self.total_attacks_detected,
+                "critical_alerts_count": self.critical_alerts_count,
                 "total_bytes": self.total_bytes_captured,
                 "active_flows_in_buffer": active_flows_count,
+                "feature_count": len(FEATURE_COLUMNS),
+                "avg_latency_ms": avg_lat,
+                "p95_latency_ms": p95_lat,
                 "attack_distribution": dict(self.attack_distribution),
+                "severity_distribution": dict(self.severity_distribution),
+                "protocol_distribution": dict(self.protocol_distribution),
                 "throughput_history": list(self.throughput_history),
                 "recent_packets": list(self.recent_packets)[-15:],
                 "recent_flows": list(self.recent_flows)[-15:],
-                "recent_alerts": [dict(a) for a in list(self.recent_alerts)[-10:]],
+                "recent_alerts": [dict(a) for a in list(self.recent_alerts)[-25:]],
                 "db_write_queue": self.db_writer.get_stats(),
                 "last_shutdown_latency_ms": self.last_shutdown_latency_ms,
             }

@@ -1,9 +1,11 @@
 let throughputChartInstance = null;
 let distributionChartInstance = null;
+let severityChartInstance = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   initThroughputChart();
   initDistributionChart();
+  initSeverityChart();
 });
 
 function initThroughputChart() {
@@ -82,16 +84,17 @@ function initDistributionChart() {
   distributionChartInstance = new Chart(ctx, {
     type: 'doughnut',
     data: {
-      labels: ['Normal', 'DoS / DDoS', 'PortScan', 'Brute Force', 'Web Attack', 'Botnet'],
+      labels: ['Normal', 'DoS / DDoS', 'PortScan', 'Brute Force', 'Web Attack', 'Botnet', 'Uncategorized'],
       datasets: [{
-        data: [1, 0, 0, 0, 0, 0],
+        data: [1, 0, 0, 0, 0, 0, 0],
         backgroundColor: [
           '#10b981', // Normal
-          '#ef4444', // DoS
+          '#ef4444', // DoS / DDoS
           '#3b82f6', // PortScan
           '#f59e0b', // Brute Force
           '#ec4899', // Web Attack
-          '#8b5cf6'  // Botnet
+          '#8b5cf6', // Botnet
+          '#f97316'  // Uncategorized Malicious Flow
         ],
         borderWidth: 2,
         borderColor: '#111827'
@@ -111,6 +114,50 @@ function initDistributionChart() {
   });
 }
 
+function initSeverityChart() {
+  const ctx = document.getElementById('severityChart');
+  if (!ctx) return;
+
+  severityChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Critical', 'High', 'Medium', 'Info'],
+      datasets: [{
+        label: 'Flows',
+        data: [0, 0, 0, 0],
+        backgroundColor: ['#ef4444', '#f59e0b', '#3b82f6', '#10b981'],
+        borderRadius: 4,
+        barThickness: 18
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 300 },
+      scales: {
+        x: {
+          beginAtZero: true,
+          grid: { color: 'rgba(255, 255, 255, 0.05)' },
+          ticks: { color: '#9ca3af', precision: 0, font: { size: 10 } }
+        },
+        y: {
+          grid: { display: false },
+          ticks: { color: '#e5e7eb', font: { size: 11 } }
+        }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#111827',
+          borderColor: '#374151',
+          borderWidth: 1
+        }
+      }
+    }
+  });
+}
+
 window.updateChartsWithData = function(data) {
   // Update Throughput Chart
   if (throughputChartInstance && data.throughput_history) {
@@ -123,7 +170,7 @@ window.updateChartsWithData = function(data) {
     }
   }
 
-  // Update Distribution Chart
+  // Update Classification Distribution Chart
   if (distributionChartInstance && data.attack_distribution) {
     const dist = data.attack_distribution;
     const values = [
@@ -132,12 +179,23 @@ window.updateChartsWithData = function(data) {
       dist["PortScan"] || 0,
       dist["Brute Force"] || 0,
       dist["Web Attack"] || 0,
-      dist["Botnet"] || 0
+      dist["Botnet"] || 0,
+      dist["Uncategorized Malicious Flow"] || 0
     ];
-    // If all are zero, provide subtle baseline
     const total = values.reduce((a, b) => a + b, 0);
-    distributionChartInstance.data.datasets[0].data = total === 0 ? [1, 0, 0, 0, 0, 0] : values;
+    distributionChartInstance.data.datasets[0].data = total === 0 ? [1, 0, 0, 0, 0, 0, 0] : values;
     distributionChartInstance.update();
   }
-};
 
+  // Update Severity Distribution Chart (Feature D)
+  if (severityChartInstance && data.severity_distribution) {
+    const sev = data.severity_distribution;
+    severityChartInstance.data.datasets[0].data = [
+      sev["Critical"] || 0,
+      sev["High"] || 0,
+      sev["Medium"] || 0,
+      sev["Info"] || 0
+    ];
+    severityChartInstance.update();
+  }
+};

@@ -32,38 +32,38 @@
 
   <div class="metric-card accent-green">
     <div class="metric-title">Model Inference Latency</div>
-    <div class="metric-value" id="stat-latency">0.04 ms</div>
-    <div class="metric-subtitle">
-      Lightweight Random Forest
+    <div class="metric-value" id="stat-latency">-- ms</div>
+    <div class="metric-subtitle" id="stat-latency-sub">
+      Waiting for first flow (Random Forest)
     </div>
   </div>
 </div>
 
-<!-- Quick Simulation & Sniffer Controls Banner -->
+<!-- Quick Held-Out CNS2022 Replay & Sniffer Controls Banner -->
 <div class="simulator-panel">
   <div style="display: flex; align-items: center; gap: 0.75rem;">
     <div style="font-weight: 700; color: #fff; font-size: 0.9rem;">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: middle; margin-right: 4px;"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-      Live Traffic Simulation
+      CNS2022 Held-Out Test Replay
     </div>
-    <span style="font-size: 0.8rem; color: var(--text-dim);">Inject realistic public dataset signatures:</span>
+    <span style="font-size: 0.8rem; color: var(--text-dim);">Replay unseen 20% test-split flows:</span>
   </div>
 
   <div class="sim-buttons">
     <button class="btn btn-secondary btn-sm" onclick="triggerSimulation('Normal', 5)">
-      Benign HTTP/DNS
+      Benign Traffic
     </button>
     <button class="btn btn-danger btn-sm" onclick="triggerSimulation('DoS / DDoS', 1)">
-      DoS SYN Flood
+      DoS / DDoS Flood
     </button>
     <button class="btn btn-secondary btn-sm" onclick="triggerSimulation('PortScan', 1)" style="color: #93c5fd; border-color: rgba(59,130,246,0.4);">
       PortScan Sweep
     </button>
     <button class="btn btn-secondary btn-sm" onclick="triggerSimulation('Brute Force', 1)" style="color: #fcd34d; border-color: rgba(245,158,11,0.4);">
-      SSH Brute Force
+      FTP/SSH Brute Force
     </button>
     <button class="btn btn-secondary btn-sm" onclick="triggerSimulation('Web Attack', 1)" style="color: #f472b6; border-color: rgba(244,114,182,0.4);">
-      SQLi / Web Exploit
+      Web Attack
     </button>
     <button class="btn btn-danger btn-sm" onclick="triggerSimulation('Botnet', 1)" style="background: rgba(139,92,246,0.2); color: #c4b5fd; border-color: rgba(139,92,246,0.4);">
       Botnet C2 Beacon
@@ -93,14 +93,30 @@
       </div>
     </div>
 
-    <!-- Live Incident Table -->
+    <!-- Live Incident Table with Feature D Interactive Filters -->
     <div class="card">
-      <div class="card-header">
+      <div class="card-header" style="flex-wrap: wrap; gap: 0.5rem;">
         <div class="card-title">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
           Real-Time Incident Alerts Feed
         </div>
-        <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+          <select id="alert-filter-severity" class="form-control" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; width: auto;" onchange="renderFilteredAlerts()">
+            <option value="ALL">All Severities</option>
+            <option value="Critical">Critical</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+          </select>
+          <select id="alert-filter-category" class="form-control" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; width: auto;" onchange="renderFilteredAlerts()">
+            <option value="ALL">All Categories</option>
+            <option value="DoS / DDoS">DoS / DDoS</option>
+            <option value="PortScan">PortScan</option>
+            <option value="Brute Force">Brute Force</option>
+            <option value="Web Attack">Web Attack</option>
+            <option value="Botnet">Botnet</option>
+            <option value="Uncategorized Malicious Flow">Uncategorized</option>
+          </select>
+          <input id="alert-filter-search" type="text" class="form-control" placeholder="Search IP / port..." style="padding: 0.25rem 0.5rem; font-size: 0.75rem; width: 135px;" oninput="renderFilteredAlerts()">
           <span class="live-indicator">
             <span class="pulse-dot"></span> REAL-TIME
           </span>
@@ -188,6 +204,21 @@
       </div>
     </div>
 
+    <!-- Severity Distribution Chart (Feature D) -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          Severity Breakdown
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="height: 170px; position: relative;">
+          <canvas id="severityChart"></canvas>
+        </div>
+      </div>
+    </div>
+
     <!-- Recent Flow Statistics Mini-Card -->
     <div class="card">
       <div class="card-header">
@@ -197,10 +228,10 @@
         </div>
       </div>
       <div class="card-body" style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.6;">
-        <p><strong>Datasets:</strong> UNSW-NB15 &amp; CICIDS2017</p>
-        <p><strong>Primary Model:</strong> Lightweight Random Forest</p>
-        <p><strong>Features:</strong> 26 Bidirectional Flow Metrics</p>
-        <p><strong>Inference Target:</strong> &lt; 5ms per flow (measured 0.04ms)</p>
+        <p><strong>Production Dataset:</strong> CNS2022 Improved CICIDS2017</p>
+        <p><strong>Independent Eval:</strong> UNSW-NB15 (Native 42-Feature Schema)</p>
+        <p><strong>Primary Model:</strong> Random Forest (Binary + 6-Class)</p>
+        <p><strong>Active Features:</strong> <span id="arch-feature-count">25</span> Live-Aligned Flow Metrics</p>
       </div>
     </div>
   </div>

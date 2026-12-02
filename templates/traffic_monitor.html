@@ -1,56 +1,88 @@
 {% extends "base.html" %}
 
-{% block title %}Traffic Monitor & Flow Inspector - ML-Based NIDS{% endblock %}
+{% block title %}Data Preprocessing &amp; Traffic Monitor - ML-Based NIDS{% endblock %}
 
 {% block content %}
+<!-- Feature A: Data Preprocessing & Flow Engineering Telemetry Strip -->
+<div class="metrics-grid" style="margin-bottom: 1.5rem;">
+  <div class="metric-card accent-cyan">
+    <div class="metric-title">Active Feature Schema</div>
+    <div class="metric-value" id="prep-feature-count">-- Features</div>
+    <div class="metric-subtitle" id="prep-scaler-status">Loading StandardScaler status...</div>
+  </div>
+
+  <div class="metric-card accent-blue">
+    <div class="metric-title">Protocol Distribution</div>
+    <div class="metric-value" id="prep-proto-summary" style="font-size: 1.15rem;">TCP: 0 &bull; UDP: 0 &bull; ICMP: 0</div>
+    <div class="metric-subtitle" id="prep-source-summary">Live: 0 &bull; CNS2022 Replay: 0</div>
+  </div>
+
+  <div class="metric-card accent-amber">
+    <div class="metric-title">Incomplete / Edge Flows</div>
+    <div class="metric-value" id="prep-edge-summary" style="font-size: 1.15rem;">0 1-pkt &bull; 0 zero-dur</div>
+    <div class="metric-subtitle" id="prep-timeout-summary">2.0s idle timeout &bull; 500 max pkts</div>
+  </div>
+
+  <div class="metric-card accent-green">
+    <div class="metric-title">Async SQLite Write Queue</div>
+    <div class="metric-value" id="prep-queue-summary" style="font-size: 1.15rem;">0 written &bull; 0 pending</div>
+    <div class="metric-subtitle" id="prep-queue-policy">0 dropped &bull; drop_newest</div>
+  </div>
+</div>
+
+<!-- Held-Out CNS2022 Test-Flow Replay & Ingestion Workbench -->
 <div class="card" style="margin-bottom: 1.5rem;">
   <div class="card-header">
     <div class="card-title">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
-      Live Traffic Simulation &amp; Ingestion Workbench
+      Held-Out CNS2022 Test-Flow Replay &amp; Live Ingestion Workbench
     </div>
-    <span class="live-indicator"><span class="pulse-dot"></span> SCAPY EXTRACTOR ACTIVE</span>
+    <span class="live-indicator"><span class="pulse-dot"></span> 25-FEATURE PIPELINE ACTIVE</span>
   </div>
   <div class="card-body">
+    <p style="font-size: 0.78rem; color: var(--text-dim); margin-bottom: 0.9rem;">
+      Replay authentic unseen flows strictly from the 20% CNS2022 Improved CICIDS2017 test split through the real
+      <code>StandardScaler &rarr; Random Forest &rarr; Mitigation &rarr; SQLite Queue</code> pipeline (zero training rows included).
+    </p>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; align-items: end;">
       <div class="form-group" style="margin-bottom: 0;">
-        <label class="form-label">Simulate Network Scenario</label>
+        <label class="form-label">Select CNS2022 Test Category</label>
         <select id="sim-scenario-select" class="form-control">
-          <option value="Normal">Benign Web / DNS Traffic (Normal)</option>
-          <option value="DoS / DDoS">DoS SYN Flood Attack (High PPS)</option>
+          <option value="Normal">Benign Network Traffic (Normal)</option>
+          <option value="DoS / DDoS">DoS / DDoS Flood Attack</option>
           <option value="PortScan">PortScan Reconnaissance Sweep</option>
-          <option value="Brute Force">SSH Credential Brute Force</option>
-          <option value="Web Attack">Web Application Injection (SQLi/XSS)</option>
-          <option value="Botnet">Botnet C2 Beaconing (Regular Heartbeat)</option>
+          <option value="Brute Force">FTP / SSH Credential Brute Force</option>
+          <option value="Web Attack">Web Application Exploit (BF/XSS/SQLi)</option>
+          <option value="Botnet">Botnet C2 Beaconing</option>
         </select>
       </div>
 
       <div class="form-group" style="margin-bottom: 0;">
-        <label class="form-label">Flow Multiplier (Bursts)</label>
-        <input type="number" id="sim-burst-count" class="form-control" value="2" min="1" max="25">
+        <label class="form-label">Flows to Replay</label>
+        <input type="number" id="sim-burst-count" class="form-control" value="2" min="1" max="20">
       </div>
 
       <div>
         <button class="btn btn-primary" style="width: 100%;" onclick="executeCustomSimulation()">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-          Inject &amp; Analyze Flows
+          Replay &amp; Inspect Flows
         </button>
       </div>
     </div>
   </div>
 </div>
 
-<div class="grid-equal-2">
+<div class="grid-equal-2" style="margin-bottom: 1.5rem;">
   <!-- Raw Packets Feed -->
   <div class="card">
     <div class="card-header">
       <div class="card-title">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
-        Raw Intercepted Packets (Scapy Sniffer Stream)
+        Intercepted Packet Stream (Live / Replay)
       </div>
       <span style="font-size: 0.75rem; color: var(--text-dim);" id="packet-count-badge">0 packets</span>
     </div>
-    <div class="card-body" style="padding: 0; max-height: 480px; overflow-y: auto;">
+    <div class="card-body" style="padding: 0; max-height: 440px; overflow-y: auto;">
       <div class="table-responsive">
         <table class="nids-table">
           <thead>
@@ -65,7 +97,7 @@
           <tbody id="raw-packets-tbody">
             <tr>
               <td colspan="5" style="text-align: center; color: var(--text-dim); padding: 2rem;">
-                Waiting for packet capture...
+                Waiting for packet capture or test-flow replay...
               </td>
             </tr>
           </tbody>
@@ -83,7 +115,7 @@
       </div>
       <span style="font-size: 0.75rem; color: var(--text-dim);" id="flow-count-badge">0 flows</span>
     </div>
-    <div class="card-body" style="padding: 0; max-height: 480px; overflow-y: auto;">
+    <div class="card-body" style="padding: 0; max-height: 440px; overflow-y: auto;">
       <div class="table-responsive">
         <table class="nids-table">
           <thead>
@@ -92,7 +124,7 @@
               <th>Dur (s)</th>
               <th>Pkts / Bytes</th>
               <th>ML Decision</th>
-              <th>Latency</th>
+              <th>Vector</th>
             </tr>
           </thead>
           <tbody id="flows-tbody">
@@ -107,15 +139,52 @@
     </div>
   </div>
 </div>
+
+<!-- Feature A: Dynamic Feature Vector Inspector (Raw Extracted vs Standardized Z-Score) -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+      Data Preprocessing &amp; Feature Vector Inspector (Raw vs. Standardized Z-Score)
+    </div>
+    <div style="display: flex; align-items: center; gap: 0.5rem;">
+      <span id="inspector-flow-meta" style="font-size: 0.75rem; color: var(--text-dim);">No flow selected yet</span>
+      <button class="btn btn-secondary btn-sm" onclick="clearPinnedFlow()" id="btn-unpin-flow" style="display: none;">Follow Latest</button>
+    </div>
+  </div>
+  <div class="card-body" style="padding: 0; max-height: 420px; overflow-y: auto;">
+    <div class="table-responsive">
+      <table class="nids-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Feature Column (Locked CNS2022 Schema)</th>
+            <th>Raw Extracted Value</th>
+            <th>Standardized Input (Z-Score)</th>
+          </tr>
+        </thead>
+        <tbody id="feature-vector-tbody">
+          <tr>
+            <td colspan="4" style="text-align: center; color: var(--text-dim); padding: 2rem;">
+              Capture live packets or replay a held-out CNS2022 test flow above to inspect its raw and standardized feature vector.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/preprocessing.js') }}"></script>
 <script>
   function executeCustomSimulation() {
     const scenario = document.getElementById("sim-scenario-select").value;
     const count = parseInt(document.getElementById("sim-burst-count").value) || 2;
-    triggerSimulation(scenario, count);
+    triggerSimulation(scenario, count).then(() => {
+      if (window.fetchPreprocessingStats) window.fetchPreprocessingStats();
+    });
   }
 </script>
 {% endblock %}
-

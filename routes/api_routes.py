@@ -15,6 +15,12 @@ def get_stats():
     telemetry["db_stats"] = db_stats
     return jsonify(telemetry)
 
+@api_bp.route("/api/preprocessing/stats", methods=["GET"])
+@login_required
+def get_preprocessing_stats():
+    """Feature A (Data Preprocessing & Analysis Module) diagnostics and flow vector inspector endpoint."""
+    return jsonify(sniffer_manager.get_preprocessing_stats())
+
 @api_bp.route("/api/sniffer/start", methods=["POST"])
 @login_required
 @role_required("admin")

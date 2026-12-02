@@ -48,6 +48,50 @@ class TestApiRoutes(unittest.TestCase):
         self.assertTrue(data["success"])
         self.assertEqual(data["injected_type"], "PortScan")
 
+    def test_feature_a_preprocessing_stats_and_vector_inspector(self):
+        self.client.post("/login", data={"username": "admin", "password": "admin123"})
+
+        # Trigger a held-out CNS2022 replay so at least one flow vector is populated
+        self.client.post("/api/simulate", json={"attack_type": "DoS / DDoS", "count": 1})
+
+        prep_res = self.client.get("/api/preprocessing/stats")
+        self.assertEqual(prep_res.status_code, 200)
+        prep = prep_res.get_json()
+        self.assertEqual(prep["feature_count"], 25)
+        self.assertEqual(len(prep["feature_columns"]), 25)
+        self.assertTrue(prep["scaler_loaded"])
+        self.assertIn("protocol_distribution", prep)
+        self.assertIn("db_write_queue", prep)
+        self.assertGreaterEqual(len(prep["recent_inspected_flows"]), 1)
+
+        latest = prep["recent_inspected_flows"][-1]
+        self.assertEqual(len(latest["raw_features"]), 25)
+        self.assertEqual(len(latest["scaled_features"]), 25)
+
+        # Verify /traffic page renders Feature A inspector shell
+        traffic_page = self.client.get("/traffic")
+        self.assertEqual(traffic_page.status_code, 200)
+        self.assertIn(b"feature-vector-tbody", traffic_page.data)
+
+    def test_feature_d_dashboard_live_kpis_and_filters(self):
+        self.client.post("/login", data={"username": "admin", "password": "admin123"})
+        self.client.post("/api/simulate", json={"attack_type": "DoS / DDoS", "count": 1})
+
+        stats_res = self.client.get("/api/stats")
+        self.assertEqual(stats_res.status_code, 200)
+        stats = stats_res.get_json()
+        self.assertEqual(stats["feature_count"], 25)
+        self.assertIsNotNone(stats["avg_latency_ms"])
+        self.assertGreater(stats["avg_latency_ms"], 0.0)
+        self.assertGreaterEqual(stats["critical_alerts_count"], 1)
+        self.assertIn("severity_distribution", stats)
+
+        # Verify /dashboard page renders Feature D filters and severity chart
+        dash_page = self.client.get("/dashboard")
+        self.assertEqual(dash_page.status_code, 200)
+        self.assertIn(b"alert-filter-severity", dash_page.data)
+        self.assertIn(b"severityChart", dash_page.data)
+
     def test_single_session_blocks_other_devices(self):
         # 1. Device 1 (192.168.1.100) logs in as admin
         client1 = self.app.test_client()

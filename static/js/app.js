@@ -1,5 +1,6 @@
 // Global state and telemetry management
 let currentActiveIncident = null;
+let latestRecentAlerts = [];
 let isRedirecting = false;
 let hostingOffline = false;
 let isSnifferRunning = false;
@@ -76,6 +77,34 @@ function updateDashboardUI(data) {
   const elAttacks = document.getElementById('stat-total-attacks');
   if (elAttacks) elAttacks.innerText = data.total_attacks.toLocaleString();
 
+  // Feature D: Wire previously static Critical count & live Inference Latency KPIs
+  const elCritical = document.getElementById('stat-critical-count');
+  if (elCritical) {
+    elCritical.innerText = (data.critical_alerts_count || 0).toLocaleString();
+  }
+
+  const elLatency = document.getElementById('stat-latency');
+  const elLatencySub = document.getElementById('stat-latency-sub');
+  if (elLatency) {
+    if (data.avg_latency_ms !== null && data.avg_latency_ms !== undefined) {
+      elLatency.innerText = `${Number(data.avg_latency_ms).toFixed(2)} ms`;
+      if (elLatencySub) {
+        const p95Text = data.p95_latency_ms !== null && data.p95_latency_ms !== undefined
+          ? `P95: ${Number(data.p95_latency_ms).toFixed(2)} ms`
+          : 'Live measured';
+        elLatencySub.innerText = `${p95Text} \u2022 Random Forest (${data.feature_count || 25} features)`;
+      }
+    } else {
+      elLatency.innerText = '-- ms';
+      if (elLatencySub) elLatencySub.innerText = `Waiting for first flow (${data.feature_count || 25} features)`;
+    }
+  }
+
+  const elArchFeat = document.getElementById('arch-feature-count');
+  if (elArchFeat && data.feature_count) {
+    elArchFeat.innerText = data.feature_count;
+  }
+
   // Status & Rates
   const thHist = data.throughput_history;
   if (thHist && thHist.length > 0) {
@@ -126,39 +155,10 @@ function updateDashboardUI(data) {
     }
   }
 
-  // Update Live Alerts Table (Dashboard Page)
-  const tbodyAlerts = document.getElementById('live-alerts-tbody');
-  if (tbodyAlerts && data.recent_alerts) {
-    if (data.recent_alerts.length === 0) {
-      tbodyAlerts.innerHTML = `
-        <tr>
-          <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 2rem;">
-            Listening for network traffic... No active intrusion alerts detected.
-          </td>
-        </tr>`;
-    } else {
-      let rows = "";
-      // Show newest first
-      const reversed = [...data.recent_alerts].reverse();
-      reversed.forEach(al => {
-        const sevClass = (al.severity || 'Medium').toLowerCase();
-        rows += `
-          <tr>
-            <td style="font-family: var(--font-mono); font-size: 0.78rem;">${al.timestamp.split(' ')[1] || al.timestamp}</td>
-            <td><strong>${al.attack_type}</strong></td>
-            <td><span class="badge badge-${sevClass}">${al.severity}</span></td>
-            <td style="color: var(--accent-red); font-weight: 600;">${al.src_ip}</td>
-            <td>${al.dst_ip}:${al.dst_port}</td>
-            <td style="color: var(--accent-cyan); font-weight: 600;">${al.confidence}</td>
-            <td>
-              <button class="btn btn-secondary btn-sm" onclick='openModalWithAlert(${JSON.stringify(al)})'>
-                Containment Plan
-              </button>
-            </td>
-          </tr>`;
-      });
-      tbodyAlerts.innerHTML = rows;
-    }
+  // Update Live Alerts Table (Dashboard Page with Feature D Interactive Filtering)
+  if (data.recent_alerts) {
+    latestRecentAlerts = data.recent_alerts;
+    renderFilteredAlerts();
   }
 
   // Update Raw Packets Feed (Traffic Monitor Page)
@@ -195,6 +195,9 @@ function updateDashboardUI(data) {
       const reversedFlows = [...data.recent_flows].reverse();
       reversedFlows.forEach(fl => {
         const labelBadge = fl.is_malicious ? `<span class="badge badge-critical">${fl.label}</span>` : `<span class="badge badge-info">NORMAL</span>`;
+        const inspectBtn = fl.flow_seq
+          ? `<button class="btn btn-secondary btn-sm" onclick="inspectFlowBySeq(${fl.flow_seq})" title="Inspect 25-feature raw &amp; standardized vector">Inspect (${fl.latency_ms}ms)</button>`
+          : `<span style="color: var(--accent-green);">${fl.latency_ms} ms</span>`;
         flowRows += `
           <tr>
             <td style="font-family: var(--font-mono); font-size: 0.75rem;">
@@ -203,7 +206,7 @@ function updateDashboardUI(data) {
             <td>${fl.duration}s</td>
             <td>${fl.packets} pkts (${fl.bytes} B)</td>
             <td>${labelBadge} <small style="color:var(--text-dim);">${fl.confidence}</small></td>
-            <td style="color: var(--accent-green);">${fl.latency_ms} ms</td>
+            <td>${inspectBtn}</td>
           </tr>`;
       });
       tbodyFlows.innerHTML = flowRows;
@@ -215,6 +218,66 @@ function updateDashboardUI(data) {
     window.updateChartsWithData(data);
   }
 }
+
+function renderFilteredAlerts() {
+  const tbodyAlerts = document.getElementById('live-alerts-tbody');
+  if (!tbodyAlerts) return;
+
+  if (!latestRecentAlerts || latestRecentAlerts.length === 0) {
+    tbodyAlerts.innerHTML = `
+      <tr>
+        <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 2rem;">
+          Listening for network traffic... No active intrusion alerts detected.
+        </td>
+      </tr>`;
+    return;
+  }
+
+  const sevFilter = (document.getElementById('alert-filter-severity')?.value || 'ALL');
+  const catFilter = (document.getElementById('alert-filter-category')?.value || 'ALL');
+  const searchTerm = (document.getElementById('alert-filter-search')?.value || '').trim().toLowerCase();
+
+  const filtered = [...latestRecentAlerts].reverse().filter(al => {
+    if (sevFilter !== 'ALL' && al.severity !== sevFilter) return false;
+    if (catFilter !== 'ALL' && al.attack_type !== catFilter) return false;
+    if (searchTerm) {
+      const hay = `${al.src_ip} ${al.dst_ip}:${al.dst_port} ${al.attack_type} ${al.severity}`.toLowerCase();
+      if (!hay.includes(searchTerm)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbodyAlerts.innerHTML = `
+      <tr>
+        <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 1.5rem;">
+          No alerts match the current filter criteria.
+        </td>
+      </tr>`;
+    return;
+  }
+
+  let rows = "";
+  filtered.forEach(al => {
+    const sevClass = (al.severity || 'Medium').toLowerCase();
+    rows += `
+      <tr>
+        <td style="font-family: var(--font-mono); font-size: 0.78rem;">${al.timestamp.split(' ')[1] || al.timestamp}</td>
+        <td><strong>${al.attack_type}</strong></td>
+        <td><span class="badge badge-${sevClass}">${al.severity}</span></td>
+        <td style="color: var(--accent-red); font-weight: 600;">${al.src_ip}</td>
+        <td>${al.dst_ip}:${al.dst_port}</td>
+        <td style="color: var(--accent-cyan); font-weight: 600;">${al.confidence}</td>
+        <td>
+          <button class="btn btn-secondary btn-sm" onclick='openModalWithAlert(${JSON.stringify(al)})'>
+            Containment Plan
+          </button>
+        </td>
+      </tr>`;
+  });
+  tbodyAlerts.innerHTML = rows;
+}
+window.renderFilteredAlerts = renderFilteredAlerts;
 
 // Unified single-button sniffer toggle with anti-spam protection
 async function handleSnifferToggle() {
