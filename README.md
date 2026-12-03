@@ -1,233 +1,212 @@
 # ML-Based Network Intrusion Detection System (ML-NIDS)
 
-A lightweight, real-time Machine Learning-Based Network Intrusion Detection System trained and evaluated using standard public benchmark datasets (**UNSW-NB15** and **CICIDS2017**). 
+A locally hosted, real-time Machine Learning-Based Network Intrusion Detection System powered by a two-stage **Random Forest** classifier trained on the peer-reviewed **CNS2022 Improved CICIDS2017** dataset (`25` live-compatible bidirectional flow features), complemented by an independent native-schema benchmark on **UNSW-NB15** (**Strategy A**).
 
-The system provides live packet capture and flow reconstruction (via **Scapy**), feature normalization, high-speed lightweight machine learning classification (**Random Forest**), actionable incident containment and firewall rule generation, and real-time SOC visualization dashboards.
+The platform integrates asynchronous live packet capture via Scapy `AsyncSniffer` over Windows **Npcap**, CNS2022-aligned bidirectional flow extraction, live 25-feature raw-vs.-Z-score preprocessing inspection (**Feature A**), interactive SOC visualization and multi-criteria alert filtering (**Feature D**), advisory-only incident mitigation playbooks recorded with `"Logged"` status (**Feature E**), PBKDF2-SHA256 role-based authentication, and a native C# Windows Desktop Operations Control Panel (`installer/MLBasedNids.exe`, **Feature F**).
 
-> 📖 **Comprehensive System Reference:** For an exhaustive guide covering every single feature, button, process, tab, mathematical model, and mitigation workflow, see [**`SYSTEM_DOCUMENTATION.md`**](SYSTEM_DOCUMENTATION.md).
+> **Comprehensive System Reference:** For detailed module internals, routes, UI controls, dataset cleaning governance, and verification procedures, see [**`SYSTEM_DOCUMENTATION.md`**](SYSTEM_DOCUMENTATION.md).  
+> **Revised Capstone Paper (Chapters 1–3):** See [**`Chapters_1_to_3_Revised.md`**](Chapters_1_to_3_Revised.md) and [**`Chapters_1_to_3_Revised.pdf`**](Chapters_1_to_3_Revised.pdf).
 
 ---
 
-## 🏛️ System Architecture
+## System Architecture
 
-The system is organized into four decoupled architectural layers:
+The application is organized into four decoupled architectural layers:
 
-```
+```text
 +-----------------------------------------------------------------------------------+
-| CLIENT LAYER                                                                      |
-| - Real-Time Incident Dashboard (Throughput Charts, Live Alert Feeds)              |
-| - Traffic Monitor & Flow Inspector (Raw Packets, Extracted 5-Tuples)              |
-| - Mitigation & Action Console (Windows Netsh, Linux Iptables, Cisco ACL Generator)|
+| LAYER 4: CLIENT & PRESENTATION LAYER                                              |
+| - Web Analyst Console (/dashboard, /traffic, /mitigation, /profile)               |
+| - Live KPI Cards, Chart.js Visuals, Multi-Filter Alert Feed & Feature A Inspector |
+| - Native C# Windows Control Panel (installer/MLBasedNids.exe)                     |
 +-----------------------------------------------------------------------------------+
-                                        | REST APIs & Polling (1.5s)
+                                        | 30 Flask Routes (9 Web/Form + 21 /api/*)
 +-----------------------------------------------------------------------------------+
-| APPLICATION LAYER (Flask Backend - Python)                                        |
-| - Authentication & Role Management (Admin & Analyst Access Control)               |
-| - Incident Logging Router & Audit Trail Dispatcher                                |
-| - REST APIs (/api/stats, /api/sniffer, /api/simulate, /api/mitigate)              |
+| LAYER 3: APPLICATION, PERSISTENCE & AUTHENTICATION LAYER (app.py + SQLite WAL)    |
+| - PBKDF2-SHA256 Auth, Single-Session Enforcement, 30s Lockout & RBAC Guardrails   |
+| - Bounded Background IncidentWriter Queue (capacity=1000, drop_newest, 4.8 us)    |
+| - SQLite 3 WAL Database (database/nids.db): users, incident_logs,                 |
+|   mitigation_actions, iso25010_evaluations, system_logs                           |
 +-----------------------------------------------------------------------------------+
                                         |
 +-----------------------------------------------------------------------------------+
-| REAL-TIME PROCESSING & ML CLASSIFICATION LAYER                                    |
-| [Scapy / Socket API Live Sniffer] & [Live Traffic Simulation Engine]              |
-|                                    |                                              |
-|                   [Bidirectional Flow Feature Extractor]                          |
-|             (26 UNSW-NB15 & CICIDS2017 Statistical Flow Metrics)                  |
-|                                    |                                              |
-|                      [Vectorized Feature Normalizer]                              |
-|                                    |                                              |
-|               [Trained Lightweight ML Classifier (Random Forest)]                 |
-|             (Binary Normal/Malicious + Multi-Class Attack Categorization)         |
-|                                    |                                              |
-|                [Alerting, Action & Recommendation Engine]                         |
-|     (Defense-in-Depth Rule Matrix, Host Isolation, Containment Script Generator)  |
+| LAYER 2: PREPROCESSING & TWO-STAGE ML INFERENCE LAYER                             |
+| - FeatureTransformer: Train-Only StandardScaler (models/scaler.joblib, 1.1 KB)    |
+| - Stage 1: Binary Random Forest (models/random_forest_nids.joblib, 1,361.9 KB)    |
+| - Stage 2: 6-Class Random Forest (models/random_forest_multi_nids.joblib, 1.5 MB) |
+|   + "Uncategorized Malicious Flow" Fallback (malicious_prob >= 0.75)              |
+| - Advisory Mitigation Playbook Engine (core/mitigation_engine.py, "Logged" only)  |
 +-----------------------------------------------------------------------------------+
                                         |
 +-----------------------------------------------------------------------------------+
-| DATA LAYER                                                                        |
-| - SQLite Database (nids.db): Users, Incidents, Mitigations, System Audit Logs       |
-| - Public Benchmark Datasets: data/unsw_nb15_sample.csv, data/cicids2017_sample.csv|
-| - Serialized Models: models/random_forest_nids.joblib, models/scaler.joblib       |
+| LAYER 1: CAPTURE, FLOW EXTRACTION & HOLDOUT REPLAY LAYER                          |
+| - Scapy AsyncSniffer over Windows Npcap (conf.use_pcap=True, started_callback)    |
+| - CNS2022-Aligned Bidirectional FlowExtractor (25 features, 2.0s idle timeout)    |
+| - 20% Holdout Test-Split Demo Replay (data/demo_test_samples.json, 0 train rows)  |
 +-----------------------------------------------------------------------------------+
 ```
 
 ---
 
-## 🚀 Key Modules & Capabilities
+## Key Modules & Capabilities (Modules A–F)
 
-### 1. Real-Time Packet Capture and Preprocessing Module
-- **Sniffing Engine:** Utilizes **Scapy** to intercept live Ethernet/IP packets from active network adapters or loopback interfaces.
-- **Bidirectional Flow Aggregation:** Groups packets into 5-tuples `(Source IP, Destination IP, Source Port, Destination Port, Protocol)` and automatically computes:
-  - Flow duration, packet count (forward/backward), byte count (forward/backward)
-  - Packet length metrics (minimum, maximum, mean, standard deviation)
-  - Flow rates (bytes/sec, packets/sec)
-  - Inter-arrival times (IAT mean, IAT standard deviation)
-  - TCP flags (`SYN`, `FIN`, `RST`, `PSH`, `ACK`, `URG`)
-  - IP/TCP header lengths
-- **Feature Normalizer:** Transforms raw statistics into the unified 26-feature vector matching the schema of UNSW-NB15 and CICIDS2017.
+### Module A — Data Preprocessing & Analysis (`/traffic`, `GET /api/preprocessing/stats`)
+- Displays CNS2022 cleaning provenance (`2,099,976` raw rows -> `1,813,394` cleaned rows + `11,979` Policy-1 `Attempted` holdout rows) and train-only `StandardScaler` status (`25` features).
+- Surfaces live `IncidentWriter` persistence queue telemetry (queue depth, committed writes, dropped writes, error count).
+- Provides an interactive **25-Feature Vector Inspector** comparing exact raw extracted flow metrics side-by-side with standardized Z-score values for recently classified flows.
 
-### 2. Machine Learning Classification Engine
-- **Lightweight by Design:** Employs optimized **Random Forest** and **Decision Tree** models instead of resource-heavy deep learning architectures (e.g. CNN/LSTM).
-- **Resource Footprint:** 
-  - RAM consumption: `< 25 MB`
-  - Training duration: `< 0.2 seconds`
-  - Inference latency: `~0.04 ms per flow`
-- **Classification Output:**
-  - **Binary:** Normal (0) vs Malicious (1)
-  - **Multi-Class Threat Categorization:** Normal, DoS/DDoS, PortScan, Brute Force, Web Attack, Botnet
-  - Confidence scoring and anomaly probability
+### Module B — Live Packet Capture & Bidirectional Flow Extraction (`core/packet_sniffer.py`, `core/flow_extractor.py`)
+- **Non-Blocking Capture:** Uses Scapy `AsyncSniffer` with `started_callback` fail-fast Npcap validation, deterministic `stop(join=True)` teardown, and a `threading.Event`-driven idle cleanup thread.
+- **CNS2022-Aligned 25-Feature Math:** Aggregates IPv4 TCP/UDP/ICMP packets into canonical bidirectional 5-tuples using L4 transport payload length (stripping Ethernet trailer padding via IP length), L4-only header lengths (TCP `dataofs * 4`, UDP `8`, ICMP `0`), microsecond duration/IAT from `pkt.time`, sample standard deviation (`ddof=1`), multi-packet TCP flag counts, unified `0.0` zero-duration rate sanitization, and mutual-FIN / RST teardown alongside a `2.0-second` idle timeout (`FLOW_TIMEOUT_SECONDS`).
+- **Locked 25 Features:** `flow_duration`, `dst_port`, `protocol`, `tot_fwd_pkts`, `tot_bwd_pkts`, `tot_fwd_bytes`, `tot_bwd_bytes`, `pkt_len_min`, `pkt_len_max`, `pkt_len_mean`, `pkt_len_std`, `flow_bytes_per_sec`, `flow_pkts_per_sec`, `flow_iat_mean`, `flow_iat_std`, `syn_flag_cnt`, `fin_flag_cnt`, `rst_flag_cnt`, `psh_flag_cnt`, `ack_flag_cnt`, `urg_flag_cnt`, `header_len_fwd`, `header_len_bwd`, `fwd_pkt_mean`, `bwd_pkt_mean` (ephemeral `src_port` excluded; `protocol` retained).
+- **Holdout Test-Split Demo Replay (`POST /api/simulate`):** Replays `120` genuine unseen flows (`20` per class, strictly `0` training rows) exported from the 20% CNS2022 test split (`data/demo_test_samples.json`) through the real `StandardScaler` + two-stage Random Forest pipeline.
 
-### 3. Alerting, Action, and Recommendation Module
-- **Mitigation Matrix:** Cross-references detected threats against standardized SOC incident playbooks.
-- **Firewall Rule Generator:** Produces immediate copy-and-paste syntax for:
-  - **Windows Defender Firewall:** `netsh advfirewall firewall add rule ...`
-  - **Linux iptables:** `iptables -I INPUT -s <IP> -j DROP`
-  - **Linux nftables:** `nft add element inet filter blackhole { <IP> }`
-  - **Cisco IOS ACL:** `access-list 100 deny ip host <IP> any`
-- **Host Quarantine:** Generates host isolation commands to cut off compromised endpoints during active Botnet/Infiltration incidents.
-- **Audit Logging:** Every mitigation action taken by an operator is immutably recorded in SQLite with an action ID, timestamp, and operator identifier.
+### Module C — Two-Stage Machine Learning Detection Engine (`core/ml_engine.py`, `train_models.py`)
+- **Model Configuration:** Binary RF + 6-Class RF (`n_estimators=60`, `max_depth=18`, `min_samples_leaf=2`, `max_features="sqrt"`, `class_weight="balanced_subsample"`, inference `n_jobs=1`), benchmarked on identical splits against **Decision Tree** and **Extra Trees** baselines.
+- **Categories & Rare-Attack Fallback:** `Normal`, `DoS / DDoS`, `PortScan` (grouping `Portscan` + `Infiltration - Portscan`), `Brute Force`, `Web Attack`, and `Botnet`. Rare binary-positive attacks (`Heartbleed`, `Infiltration`) are retained in Binary training (`label=1`) and surfaced via the **`"Uncategorized Malicious Flow"`** fallback (`malicious_prob >= 0.75`).
+- **Measured Performance & Footprint (Strategy A):**
+  - **CNS2022 Stratified 80/20 Binary RF:** Accuracy `99.99%`, Precision `99.98%`, Recall `99.98%`, F1 `99.98%`, ROC-AUC `1.0000` (`82.88 s` training).
+  - **CNS2022 Stratified 80/20 6-Class RF:** Accuracy `99.99%`, Macro-F1 `0.9951`, Weighted-F1 `0.9999`.
+  - **CNS2022 Chronological 80/20 Leakage Diagnostic:** Binary F1 `0.9989`, 6-Class Macro-F1 `0.9147`.
+  - **Independent UNSW-NB15 Evaluation (`evaluate_unsw_nb15.py`, native `42` -> `194` encoded features, no cross-dataset claims):** Binary RF Accuracy `90.37%`, F1 `0.9175`, ROC-AUC `0.9849`; Native 10-Class RF Accuracy `68.08%`, Weighted-F1 `0.7328`, Macro-F1 `0.4831`.
+  - **Measured Runtime Footprint:** Serialized models = **`2.87 MB`** on disk (`1,361.9 KB` binary + `1,511.8 KB` multiclass + `1.1 KB` scaler); Full running Python/Flask/scikit-learn/Scapy backend OS Process RSS = **`225.92–236.89 MB`**; Live single-flow `classify_flow()` = **`5.81 ms`** (benign) / **`11.47 ms`** (malicious); SQLite queue enqueue = **`4.8 μs`** mean.
 
-### 4. Traffic Simulation & Ingestion Engine
-Allows testing and demonstration of the complete end-to-end detection pipeline without needing an external cyber-range. Built-in simulations include:
-1. **Benign Traffic:** Web browsing (HTTP/HTTPS), DNS lookups, and TLS handshakes.
-2. **DoS / DDoS Attack:** SYN flood bursts targeting HTTP/HTTPS listeners.
-3. **PortScan Reconnaissance:** Stealth TCP sweeps across common service ports.
-4. **SSH Brute Force:** Rapid dictionary authentication connection attempts on port 22.
-5. **Web Attack:** SQL Injection (`' UNION SELECT ...`) and XSS script payloads in HTTP requests.
-6. **Botnet C2 Beaconing:** Regular periodic heartbeat beacons to command-and-control servers.
+### Module D — Interactive Data Visualization & Monitoring (`/dashboard`, `static/js/app.js`, `static/js/charts.js`)
+- Live KPI cards: Total Flows Inspected, Active Threat Alerts, Critical Alerts (`stat-critical-count`), and Mean / P95 Inference Latency (`stat-latency`).
+- Live Chart.js visualizations: Traffic Throughput line chart, Attack Category doughnut chart (including `Uncategorized`), and Severity Breakdown bar chart (`Critical`, `High`, `Medium`, `Low`).
+- Real-time incident feed with interactive Severity, Attack Category, and Source/Destination IP filtering.
+
+### Module E — Advisory Mitigation Guidance & Incident Response (`/mitigation`, `core/mitigation_engine.py`)
+- Generates category-specific incident response playbooks with copyable firewall/ACL CLI templates for **Windows Defender Firewall (`netsh`)**, **Linux `iptables` / `nftables`**, and **Cisco IOS ACLs** (including an `"Uncategorized Malicious Flow"` playbook).
+- **Advisory-Only Safety Policy:** Clicking **Log Advisory Action** records the analyst-reviewed command in SQLite (`mitigation_actions`) with **`status = "Logged"`** and writes a `system_logs` audit entry. The application **never** executes automatic OS-level firewall changes.
+
+### Module F — Role-Based Access Control (RBAC) & Desktop Control Panel (`installer/MLBasedNids.exe`)
+- **Web Authentication:** PBKDF2-SHA256 password hashing, single-active-session enforcement per account across device IPs, 30-second administrative termination lockout with live browser countdown, and self-service username/password updates (`/profile`).
+- **Desktop Operations Control Panel (`installer/MLBasedNids.exe`):** XAMPP-style Start/Stop hosting on Port 5000, live stdout/stderr console, active session viewer (`Terminate Selected` / `Terminate All`), analyst account supervisor (hard 5-analyst ceiling), lifetime audit log counter, RFC 4180 CSV export (`24h` / `7d` / `all`), single-instance mutex, and active-server close safeguard.
 
 ---
 
-## ⚡ Quick Start Guide
+## Important Methodological Scope & Limitations
 
-### 1. Clone & Enter Repository
+- **Pending Raw PCAP Replay Parity Gate:** `core/flow_extractor.py` is aligned to audited CNS2022 formulas and verified via unit tests and live Windows Npcap capture, and a standalone replay harness ([`scripts/validate_pcap_replay.py`](scripts/validate_pcap_replay.py)) is ready to run. Because raw CICIDS2017 PCAP archives exceed 50 GB (~8–12 GB/day), live-vs.-CSV detection parity on raw attack PCAPs is currently documented as **Pending** rather than claimed as validated.
+- **Timeout Trade-Off:** Live `FlowExtractor` evicts idle flows after a `2.0-second idle timeout` (`FLOW_TIMEOUT_SECONDS`) for responsive alerting, whereas `GintsEngelen/CICFlowMeter` uses a `120-second flow timeout` (`flowTimeOut`, max total lifetime) and a `5-second activity timeout` (`flowActivityTimeOut`, internal Active/Idle sub-period metric boundary that does not terminate flows).
+- **Zero Single-Packet Flows in CNS2022:** Upstream CNS2022 `CICFlowMeter` drops single-packet flows (`packetCount() > 1`).
+- **Strategy A (No Cross-Dataset Generalization Claim):** CNS2022 Improved CICIDS2017 and UNSW-NB15 are evaluated independently on their respective schemas.
+
+---
+
+## Quick Start Guide
+
+### 1. Enter Repository & Install Dependencies
 ```bash
 cd c:\Users\debi\MLBasedNids
-```
-
-### 2. Verify / Install Dependencies
-```bash
 pip install -r requirements.txt
 ```
+*(For live Windows packet capture, install **Npcap** with WinPcap API-compatible mode enabled.)*
 
-### 3. Run Automated Unit & Integration Tests
+### 2. Run Automated Verification Suite
 ```bash
-python -m unittest discover tests
+python -m unittest discover -s tests -v
 ```
-*Expected: 17/17 tests pass.*
+*Expected: **33 / 33 tests OK**.*
 
-### 4. Launch Host Operations & Supervisor Control Panel
-You can launch the system via the native Windows Desktop GUI (XAMPP-style host controller):
+### 3. (Optional) Retrain Models or Re-run Independent Benchmarks
+Place `CICIDS2017_improved.zip` in `data/raw/cicids2017/` and official UNSW-NB15 train/test CSVs in `data/raw/unsw_nb15/`, then run:
+```bash
+python train_models.py
+python evaluate_unsw_nb15.py
+python scripts/export_demo_test_samples.py
+```
+
+### 4. Launch the Application
+Via the native Windows Desktop Control Panel:
 ```bash
 .\installer\MLBasedNids.exe
 ```
-Or start the backend server directly via Python:
+Or directly via Python / batch launcher:
 ```bash
 python app.py
+# or .\run_nids.bat
 ```
-Open your browser to: **http://127.0.0.1:5000** (or your detected host LAN IP).
+Open your browser to **http://127.0.0.1:5000** (or your detected host LAN IP).
 
 ---
 
-## 🎛️ Desktop Operations & Supervisor Control Panel
-`MLBasedNids.exe` serves as the desktop supervisory controller:
-1. **XAMPP-Style Start / Stop:** One-click Start/Stop hosting on Port 5000 with live PID, server state (emerald green when stopped, danger red when running), and dynamic host LAN IP detection.
-2. **Real-Time Terminal Console:** Streams stdout and stderr logs live in Consolas monospace typography with auto-scroll and clear console options.
-3. **Active User Sessions Management:**
-   - Real-time tabular view of all authenticated sessions across devices.
-   - Click-to-toggle row selection with deselect capability and empty-space click deselection.
-   - Dynamic **`Terminate Selected`** action button that automatically greys out when no session is selected.
-   - **`Terminate All`** bulk eviction with a mandatory 30-second administrative cooldown timeout and live web countdown prompt.
-4. **Analyst Accounts Supervisor:**
-   - Dedicated analyst management enforcing a hard maximum ceiling of 5 analyst accounts.
-   - Add/delete analyst accounts with instant feedback.
-   - Dynamic **`Delete Selected Analyst`** button that greys out when no account is selected or when the protected administrator account is selected.
-5. **System Audit Logs & CSV Export Engine:**
-   - Top KPI Stat card displays the **lifetime total audit logs count** from the SQLite database.
-   - Lightweight table renders the 150 most recent security events with category dropdown filtering.
-   - **`📥 Export CSV ▾`** dropdown to export audit trails to RFC 4180 CSV for:
-     - **Last 24 Hours**
-     - **Last Week (7 Days)**
-     - **Whole Time Logs**
-   - Operable both online via REST API (`/api/control/logs/export`) and offline via CLI (`core/admin_cli.py`).
-6. **Application Safety & Single-Instance Protection:**
-   - Mutex-based single-instance enforcement prevents multiple control panels from running simultaneously.
-   - Shutdown safeguard prohibits closing the control panel while the local web server is still actively hosting.
-
----
-
-## 🔐 User Authentication & Credential Management
+## Default Accounts & Roles
 
 | Role | Default Username | Default Password | Permissions |
-|------|------------------|------------------|-------------|
-| **Administrator** | `admin` | `admin123` | Full control: start/stop live sniffer, execute mitigation firewall blocks, retrain models |
-| **Security Analyst** | `analyst` | `analyst123` | Read-only access: view dashboard, inspect flows, view alerts, inspect benchmarks |
+| :--- | :--- | :--- | :--- |
+| **Administrator** | `admin` | `admin123` | Full control: start/stop live sniffer, log advisory mitigation actions, update incident status, access Control Panel admin actions |
+| **Security Analyst** | `analyst` | `analyst123` | Monitoring & inspection: view dashboard, inspect 25-feature preprocessing vectors, trigger demo replay, inspect advisory playbooks, update own credentials |
 
-### 🔄 Change Username & Password
-Both **Administrators** and **Security Analysts** can update their credentials at any time:
-1. Navigate to the **Profile / Settings** page via the header profile badge (`/profile`).
-2. **Change Username:** Enter a new username (minimum 3 characters) and authenticate with your current password.
-3. **Change Password:** Enter your current password followed by your new password (minimum 6 characters) and confirmation.
-4. Passwords are dynamically re-hashed using PBKDF2:SHA-256 and committed securely to the SQLite credentials store.
+Both roles can update their username and password on `/profile` (re-hashed via Werkzeug PBKDF2-SHA256).
 
 ---
 
-## 📂 Project Directory Structure
+## Project Directory Structure
 
-```
+```text
 MLBasedNids/
-│── app.py                         # Flask Web Server entry point
-│── config.py                      # System configuration & parameters
-│── requirements.txt               # Python package dependencies
-│── README.md                      # Comprehensive user & developer manual
+├── app.py                              # Flask application entry point (30 routes total)
+├── config.py                           # Runtime configuration, thresholds & paths
+├── train_models.py                     # CNS2022 leak-free RF + DT/ET + chronological audit trainer
+├── evaluate_unsw_nb15.py               # Independent native-schema UNSW-NB15 benchmark runner
+├── run_nids.bat                        # Local Windows terminal server launcher
+├── requirements.txt                    # Python package dependencies
+├── README.md                           # Project overview & quick start guide
+├── SYSTEM_DOCUMENTATION.md             # Exhaustive technical & UI reference manual
+├── Chapters_1_to_3_Revised.md          # Revised capstone manuscript (Chapters 1–3 + IEEE Refs)
+├── Chapters_1_to_3_Revised.pdf         # Formatted 34-page PDF copy of Chapters 1–3
 │
-├── core/                          # Processing & Machine Learning Engine
-│   ├── dataset_loader.py          # UNSW-NB15 & CICIDS2017 dataset generation & loader
-│   ├── feature_transformer.py     # Flow feature normalization & vectorized scaling
-│   ├── flow_extractor.py          # 5-tuple bidirectional network flow reconstruction
-│   ├── ml_engine.py               # Lightweight Random Forest classifier & inference
-│   ├── mitigation_engine.py       # Alerting, Action & Recommendation matrix
-│   └── packet_sniffer.py          # Real-time Scapy sniffer & traffic simulator
+├── core/                               # Capture, Flow, ML, Queue & Advisory Mitigation Engine
+│   ├── dataset_loader.py               # CNS2022 cleaning, Policy-1 Attempted holdout & 25-feature schema
+│   ├── feature_transformer.py          # Train-only StandardScaler wrapper & sanitization
+│   ├── flow_extractor.py               # CNS2022-aligned bidirectional 5-tuple flow extractor
+│   ├── incident_writer.py              # Bounded async SQLite WAL write queue (capacity=1000)
+│   ├── ml_engine.py                    # Two-stage Random Forest inference + Uncategorized fallback
+│   ├── mitigation_engine.py            # Advisory-only CLI playbook generator ("Logged" status)
+│   ├── packet_sniffer.py               # Scapy AsyncSniffer manager + 20% holdout demo replay
+│   ├── session_manager.py              # Single-session enforcement & 30s termination lockout
+│   └── admin_cli.py                    # Offline SQLite administration & CSV log export CLI
 │
-├── models/                        # Serialized model artifacts
-│   ├── random_forest_nids.joblib  # Trained binary classifier
-│   ├── random_forest_multi_nids.joblib # Trained multi-class classifier
-│   └── scaler.joblib              # StandardScaler artifact
+├── models/                             # Serialized Artifacts (2.87 MB total on disk)
+│   ├── random_forest_nids.joblib       # Production Binary Random Forest (1,361.9 KB)
+│   ├── random_forest_multi_nids.joblib # Production 6-Class Random Forest (1,511.8 KB)
+│   └── scaler.joblib                   # Train-only 25-feature StandardScaler (1.1 KB)
 │
-├── data/                          # Public benchmark datasets & reports
-│   ├── unsw_nb15_sample.csv       # UNSW-NB15 benchmark flows
-│   ├── cicids2017_sample.csv      # CICIDS2017 benchmark flows
-│   └── evaluation_benchmarks.json # Precomputed performance metrics
+├── data/                               # Benchmark Reports & Holdout Demo Samples
+│   ├── evaluation_benchmarks.json      # CNS2022 RF/DT/ET, chronological & Policy-1 metrics
+│   ├── unsw_nb15_evaluation.json       # Independent UNSW-NB15 binary & 10-class metrics
+│   └── demo_test_samples.json          # 120 unseen 20% CNS2022 test-split replay flows
 │
-├── database/                      # Data layer & storage
-│   ├── db.py                      # SQLite connector and schema definitions
-│   ├── models.py                  # User, Incident, Mitigation, and SystemLog models
-│   └── seed_data.py               # Default admin/analyst account seeding
+├── database/                           # SQLite WAL Persistence Layer (5 Tables)
+│   ├── db.py                           # SQLite WAL connector & schema initialization
+│   ├── models.py                       # User, Incident, Mitigation, Evaluation & SystemLog models
+│   └── seed_data.py                    # Initial admin/analyst account seeding
 │
-├── routes/                        # Application Layer REST APIs & Routers
-│   ├── auth_routes.py             # Login, session management, role verification
-│   ├── api_routes.py              # Telemetry stats, sniffer control, simulation
-│   ├── mitigation_routes.py       # Mitigation console & firewall execution
-│   └── control_panel_routes.py    # Desktop control panel supervisor APIs
+├── routes/                             # Flask Blueprints (21 /api/* Endpoints + Auth Views)
+│   ├── api_routes.py                   # /api/stats, /api/preprocessing/stats, sniffer, simulate, incidents
+│   ├── auth_routes.py                  # Login/logout, profile views & /api/auth/* credential endpoints
+│   ├── mitigation_routes.py            # /api/mitigate/execute ("Logged") & /api/mitigate/history
+│   └── control_panel_routes.py         # /api/control/* desktop supervisor APIs
 │
-├── templates/                     # Client Layer Web Templates
-│   ├── base.html                  # Main layout with navigation and live indicator
-│   ├── login.html                 # Authentication view with demo credentials
-│   ├── dashboard.html             # Real-time incident dashboard & alert feed
-│   ├── traffic_monitor.html       # Raw packet & flow inspector + simulator
-│   ├── mitigation.html            # Action and recommendation console
-│   └── profile.html               # Account & credential settings
+├── scripts/                            # Dataset Replay & Validation Tooling
+│   ├── export_demo_test_samples.py     # Exports strictly unseen 20% CNS2022 test flows for demos
+│   └── validate_pcap_replay.py         # Ready-to-run raw CICIDS2017 PCAP replay parity gate
 │
-├── static/                        # Client Layer Assets
-│   ├── css/style.css              # Cyber-defense responsive dark UI
-│   ├── js/app.js                  # Telemetry polling & live dashboard controller
-│   ├── js/charts.js               # Throughput line chart & distribution doughnut
-│   └── js/mitigation.js           # Containment action execution & copy scripts
+├── installer/                          # Native C# Windows Desktop Control Panel
+│   ├── Launcher.cs                     # .NET WinForms Control Panel source
+│   └── MLBasedNids.exe                 # Compiled Windows supervisor controller
 │
-└── tests/                         # Automated Unit & Integration Tests
-    ├── test_feature_extractor.py  # Flow aggregation & feature extraction tests
-    ├── test_ml_engine.py          # Classification accuracy & latency tests
-    ├── test_mitigation.py         # Containment matrix & firewall syntax tests
-    └── test_api.py                # REST API & authentication security tests
+├── templates/                          # HTML5 Web Views (base, login, dashboard, traffic, mitigation, profile)
+├── static/                             # CSS & Vanilla JS (app.js, charts.js, mitigation.js, preprocessing.js)
+└── tests/                              # Automated Unit & Integration Suite (8 files, 33/33 passing)
+    ├── test_api.py
+    ├── test_auth_credentials.py
+    ├── test_control_panel.py
+    ├── test_feature_extractor.py
+    ├── test_incident_writer.py
+    ├── test_mitigation.py
+    ├── test_ml_engine.py
+    └── test_packet_sniffer.py
 ```
-
