@@ -72,12 +72,13 @@ def build():
             if os.path.exists(full_f):
                 zf.write(full_f, f)
 
-        drivers_dir = os.path.join(root_dir, "drivers")
-        if os.path.exists(drivers_dir):
-            for dfile in os.listdir(drivers_dir):
-                full_dfile = os.path.join(drivers_dir, dfile)
+        driver_names = ["npcap-installer.exe", "WinPcap_4_1_3.exe"]
+        for dfile in driver_names:
+            for base_dir in (installer_dir, os.path.join(root_dir, "drivers")):
+                full_dfile = os.path.join(base_dir, dfile)
                 if os.path.isfile(full_dfile):
                     zf.write(full_dfile, os.path.join("drivers", dfile))
+                    break
 
     print(f"      Distribution package: {dist_zip} ({os.path.getsize(dist_zip):,} bytes)")
 

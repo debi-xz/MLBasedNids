@@ -1,8 +1,17 @@
+import os
 import unittest
 from unittest.mock import patch
 import numpy as np
+from config import Config
 from core.dataset_loader import FEATURE_COLUMNS, load_unsw_nb15_dataset
 from core.ml_engine import MLEngine
+
+_RAW_UNSW_DIR = os.path.join(Config.DATA_DIR, "raw", "unsw_nb15")
+_HAS_RAW_UNSW = os.path.isfile(
+    os.path.join(_RAW_UNSW_DIR, "UNSW_NB15_training-set.csv")
+) and os.path.isfile(
+    os.path.join(_RAW_UNSW_DIR, "UNSW_NB15_testing-set.csv")
+)
 
 
 # Authentic CNS2022 25-feature test records (microsecond duration/IAT, L4 payload bytes, L4-only headers)
@@ -120,6 +129,10 @@ class TestMLEngine(unittest.TestCase):
             self.assertEqual(res["predicted_label"], "Uncategorized Malicious Flow")
             self.assertEqual(res["severity"], "High")
 
+    @unittest.skipUnless(
+        _HAS_RAW_UNSW,
+        "Raw UNSW-NB15 CSVs not present in data/raw/unsw_nb15",
+    )
     def test_unsw_nb15_loader_verification_assertions(self):
         X_tr, X_te, yb_tr, yb_te, ym_tr, ym_te, meta = load_unsw_nb15_dataset()
         self.assertEqual(meta["train_rows"], 175341)

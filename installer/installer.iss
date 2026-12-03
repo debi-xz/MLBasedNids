@@ -48,7 +48,7 @@ Source: "..\SYSTEM_DOCUMENTATION.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\run_nids.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\Setup.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\core\*"; DestDir: "{app}\core"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "__pycache__\*,*.pyc"
-Source: "..\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "raw\*"
 Source: "..\database\*"; DestDir: "{app}\database"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.db,*.db-journal,*.db-wal,*.db-shm,__pycache__\*,*.pyc"
 Source: "..\models\*"; DestDir: "{app}\models"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\routes\*"; DestDir: "{app}\routes"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "__pycache__\*,*.pyc"
